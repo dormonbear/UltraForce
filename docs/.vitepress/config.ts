@@ -15,7 +15,8 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/' },
       { text: 'Features', link: '/features/' },
-      { text: 'Commands', link: '/commands/' }
+      { text: 'Commands', link: '/commands/' },
+      { text: 'Release notes / 版本说明', link: '/guide/release-notes' }
     ],
 
     sidebar: {
@@ -58,7 +59,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/dormonbear/UltraForce-for-Salesforce' }
+      { icon: 'github', link: 'https://github.com/dormonbear/UltraForce' }
     ],
 
     footer: {

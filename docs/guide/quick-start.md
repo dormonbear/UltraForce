@@ -52,11 +52,18 @@ Account.Name      # Account Name field
 contact.email     # Case-insensitive
 ```
 
+## Search by initials / 首字母搜索
+
+If your org has a class named `WeatherHistoryService`, try `:c WHS`. Select a result and open **Preview** to see available details. Open **Actions** to pin it or copy its API name or Salesforce link when available.
+
+如果组织中有名为 `WeatherHistoryService` 的类，可以试试 `:c WHS`。选中结果后点击「预览」查看详情。打开「操作」即可收藏，或复制可用的 API 名称或 Salesforce 链接。
+
 ## Navigate Results
 
 | Key / 按键 | Action / 操作 |
 |---|---|
 | Up / Down（上／下方向键） | Move through results / 在结果中移动 |
+| `Cmd+K` / `Ctrl+K` | Show actions for the selected result / 显示所选结果的快捷操作 |
 | `Enter` | Open the selected result / 打开所选结果 |
 | `Tab` with no search text / 搜索文本为空时按 `Tab` | Open the scope picker, even if a chip is already active / 打开范围选择器，即使已有范围标签 |
 | `Tab` with search text / 有搜索文本时按 `Tab` | Autocomplete the selected result where supported / 自动补全支持此操作的所选结果 |

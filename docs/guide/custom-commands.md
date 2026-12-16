@@ -2,6 +2,12 @@
 
 Create custom commands with SOQL queries to search any Salesforce data.
 
+## Read-only templates / 只读模板
+
+Use a single `SELECT` and place `{query}` inside a quoted string, as in `WHERE Name LIKE '%{query}%'`. Avoid comments, semicolons and locking clauses such as `FOR UPDATE`. When importing JSON, check that each command has a unique key and a valid name field. Imported commands cannot replace existing keys.
+
+使用单条 `SELECT`，把 `{query}` 放在引号内，例如 `WHERE Name LIKE '%{query}%'`。请勿使用注释、分号或 `FOR UPDATE` 等锁定子句。导入 JSON 时，请检查每个命令的键名是否唯一、名称字段是否有效。导入的命令无法覆盖已有键名。
+
 ## Creating a Command
 
 1. Open Settings
