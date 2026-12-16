@@ -99,7 +99,8 @@ import { getSession } from './auth'
 import { getUnsupportedTypes, needsPermissionCheck, clearUnsupportedTypesCache } from './unsupported-types'
 
 const mockGetSession = vi.mocked(getSession)
-const mockFetch = vi.fn()
+const mockFetch = vi.hoisted(() => vi.fn())
+vi.mock('./secure-read', () => ({ salesforceRead: mockFetch }))
 
 // A real sid is <orgId>!<token>; the first 8 chars are the org-ID prefix.
 const ORG_PREFIX = '00D5g000'

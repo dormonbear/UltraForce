@@ -41,6 +41,17 @@ export const chineseMessages: Readonly<Record<string, string>> = {
   'Search preferences': '搜索偏好',
   'Local data': '本地数据',
   'Jump to settings': '跳转到设置分区',
+  'Keep recent items': '保留最近访问',
+  'Filter personal data': '过滤个人信息',
+  'Clear recent data on logout': '退出时清理最近数据',
+  'Allow custom SOQL': '允许自定义 SOQL',
+  'Allow local search history': '允许本地搜索历史',
+  'Search retention in days': '搜索词保留天数',
+  'Privacy and security': '隐私与安全',
+  'Clear my data for this org': '清除此组织中我的数据',
+  'Delete your settings, favorites, history and cache for this org? Refresh the page afterward.':
+    '确认删除你在此组织中的设置、收藏、历史和缓存？完成后请刷新页面。',
+  'Use a read-only SELECT with quoted placeholders.': '请使用只读 SELECT 并将占位符放在引号内。',
   'Recent searches': '最近搜索',
   'Remember searches for this org on this device': '在本机记住当前组织的搜索词',
   'Save up to 10 searches when opening results. Turning this off clears them.':

@@ -79,7 +79,7 @@ describe('authentication message boundary', () => {
     [{ message: 'getSfHost', url: documentUrl }, host],
     [
       { message: 'getSession', sfHost: host },
-      { key: `${orgId}!synthetic`, hostname: host }
+      { key: expect.stringMatching(/^[a-f0-9]{64}$/), hostname: host }
     ]
   ])(
     'accepts a matching top-level tab URL for $message / $message 接受同源顶层标签页 URL',
@@ -153,13 +153,13 @@ describe('authentication message boundary', () => {
           tab: { url: 'https://unrelated.invalid/' } as chrome.tabs.Tab
         }
       )
-    ).toEqual({ key: `${orgId}!synthetic`, hostname: host })
+    ).toEqual({ key: expect.stringMatching(/^[a-f0-9]{64}$/), hostname: host })
     expect(chrome.cookies.getAll).not.toHaveBeenCalled()
   })
 
   it('supports browsers with a document URL but no origin field', async () => {
     expect(await invoke({ message: 'getSession', sfHost: host }, { origin: undefined })).toEqual({
-      key: `${orgId}!synthetic`,
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
       hostname: host
     })
   })
@@ -173,7 +173,7 @@ describe('authentication message boundary', () => {
         tab: { url: documentUrl, cookieStoreId: 'fixture-container' } as chrome.tabs.Tab
       }
     )
-    expect(response).toEqual({ key: `${orgId}!synthetic`, hostname: host })
+    expect(response).toEqual({ key: expect.stringMatching(/^[a-f0-9]{64}$/), hostname: host })
     expect(chrome.cookies.get).toHaveBeenCalledExactlyOnceWith({
       url: `https://${host}`,
       name: 'sid',
@@ -205,7 +205,7 @@ describe('authentication message boundary', () => {
     const sender = { url: `https://${source}/page`, origin: `https://${source}` }
     expect(await invoke({ message: 'getSfHost', url: sender.url }, sender)).toBe(target)
     expect(await invoke({ message: 'getSession', sfHost: target }, sender)).toEqual({
-      key: `${orgId}!synthetic`,
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
       hostname: target
     })
   })
@@ -273,7 +273,7 @@ describe('authentication message boundary', () => {
     const sender = { url: `https://${source}/apex/page`, origin: `https://${source}` }
     expect(await invoke({ message: 'getSfHost', url: sender.url }, sender)).toBe(target)
     expect(await invoke({ message: 'getSession', sfHost: target }, sender)).toEqual({
-      key: `${orgId}!synthetic`,
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
       hostname: target
     })
   })

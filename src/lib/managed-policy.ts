@@ -7,11 +7,27 @@ import type { NavigationMode } from '~types'
 import { logger } from './logger'
 
 /** Settings keys that enterprise policy can control. Mirrors managed_schema.json properties. */
-export const MANAGED_POLICY_KEYS = ['navigationMode', 'hideManagedPackage', 'maxResultsPerType'] as const
+export const MANAGED_POLICY_KEYS = [
+  'recentItems',
+  'filterSensitive',
+  'cleanupLogout',
+  'allowCustomSoql',
+  'allowQueryHistory',
+  'retentionDays',
+  'navigationMode',
+  'hideManagedPackage',
+  'maxResultsPerType'
+] as const
 
 export type ManagedPolicyKey = (typeof MANAGED_POLICY_KEYS)[number]
 
 export interface ManagedPolicyValues {
+  recentItems?: boolean
+  filterSensitive?: boolean
+  cleanupLogout?: boolean
+  allowCustomSoql?: boolean
+  allowQueryHistory?: boolean
+  retentionDays?: number
   navigationMode?: NavigationMode
   hideManagedPackage?: boolean
   maxResultsPerType?: number
@@ -21,6 +37,12 @@ const MAX_RESULTS_MIN = 10
 const MAX_RESULTS_MAX = 500
 
 const validators: Record<ManagedPolicyKey, (value: unknown) => boolean> = {
+  recentItems: (value) => typeof value === 'boolean',
+  filterSensitive: (value) => typeof value === 'boolean',
+  cleanupLogout: (value) => typeof value === 'boolean',
+  allowCustomSoql: (value) => typeof value === 'boolean',
+  allowQueryHistory: (value) => typeof value === 'boolean',
+  retentionDays: (value) => typeof value === 'number' && [1, 7, 30].includes(value),
   navigationMode: (value): value is NavigationMode => value === 'auto' || value === 'lightning' || value === 'classic',
   hideManagedPackage: (value): value is boolean => typeof value === 'boolean',
   maxResultsPerType: (value): value is number =>

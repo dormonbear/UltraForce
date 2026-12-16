@@ -39,7 +39,8 @@ pnpm type-check    # tsc --noEmit
 ```bash
 pnpm test          # Vitest watch mode
 pnpm test:run      # Vitest single run
-pnpm test:e2e      # Build with E2E flag, then run Playwright
+pnpm test:ui         # Ego UI verification / Ego 界面验证
+pnpm test:extension  # Chromium extension integration / Chromium 扩展集成
 ```
 
 ### E2E Testing (Playwright)

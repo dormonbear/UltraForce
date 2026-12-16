@@ -1,3 +1,4 @@
+import { safeDestination } from '~lib/destination'
 import React, { useState } from 'react'
 import { t, browserLocale } from '~lib/i18n'
 import { buildNavigationUrl } from '~lib/navigation'
@@ -10,14 +11,14 @@ import type { ObjectAction } from './ResultItem'
 export const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 export function destination(row: SearchResult) {
   const { sfHost, userLightningPreference } = useSessionStore.getState()
-  return (
+  return safeDestination(
     row.url ||
-    buildNavigationUrl(row, {
-      sfHost,
-      userLightningPreference,
-      navigationMode: useSettingsStore.getState().navigationMode
-    }) ||
-    ''
+      buildNavigationUrl(row, {
+        sfHost,
+        userLightningPreference,
+        navigationMode: useSettingsStore.getState().navigationMode
+      }) ||
+      ''
   )
 }
 function apiName(row: SearchResult) {

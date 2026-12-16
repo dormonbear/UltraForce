@@ -1,10 +1,11 @@
+import { account, inContent } from './account-client'
 /**
  * UltraForce Authentication Module
  * Based on Salesforce-Inspector-reloaded approach
  * Uses browser session cookie (sid) for authentication
  */
 
-import { normalizeHost } from './domain-utils'
+import { salesforceRead } from './secure-read'
 import { logger } from './logger'
 
 export const API_VERSION = '62.0'
@@ -37,7 +38,7 @@ export async function getSfHost(url: string): Promise<string | null> {
 
 /**
  * Get session from background script
- * Retrieves the sid cookie value for the given Salesforce host
+ * Session marker only. / 仅返回会话标识。
  * Note: Don't normalize host for cookie lookup - cookie is on original domain
  */
 export async function getSession(sfHost: string): Promise<SfSession | null> {
@@ -46,6 +47,7 @@ export async function getSession(sfHost: string): Promise<SfSession | null> {
       message: 'getSession',
       sfHost: sfHost
     })
+    if (inContent && response?.key !== (await account())?.marker) return null
     return response || null
   } catch (error) {
     logger.error('Failed to get session:', error)
@@ -75,29 +77,9 @@ export async function sfRest<T = unknown>(
     throw new Error('No valid session found. Please log in to Salesforce.')
   }
 
-  const hostname = normalizeHost(session.hostname)
-  const url = `https://${hostname}${path}`
-
-  const headers: Record<string, string> = {
-    Accept: 'application/json; charset=UTF-8'
-  }
-
-  if (api === 'bulk') {
-    headers['X-SFDC-Session'] = session.key
-  } else {
-    headers['Authorization'] = `Bearer ${session.key}`
-  }
-
-  if (body) {
-    headers['Content-Type'] = 'application/json; charset=UTF-8'
-  }
-
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    signal
-  })
+  if (method !== 'GET' || body !== undefined || api !== 'normal') throw new Error('READ_ONLY')
+  const response = await salesforceRead(session.hostname, path, session.key, signal)
+  signal?.throwIfAborted()
 
   if (!response.ok) {
     const errorText = await response.text()

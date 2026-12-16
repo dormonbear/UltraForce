@@ -15,11 +15,11 @@ jobs:
     name: Lint & Type Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -100,17 +100,16 @@ jobs:
 
       - name: Audit Dependencies
         run: pnpm audit --audit-level=low
-        continue-on-error: true
 
   unit-test:
     name: Unit Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -125,7 +124,7 @@ jobs:
 
       - name: Upload Coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage-report
           path: coverage/
@@ -136,9 +135,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, unit-test]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -157,7 +156,7 @@ jobs:
           tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Failure Evidence / 上传失败证据
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: synthetic-browser-results
           path: test-results/
@@ -167,9 +166,9 @@ jobs:
     name: Windows Quality and Coverage / Windows 质量及覆盖率
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -198,7 +197,7 @@ jobs:
         run: pnpm test:run --coverage
       - name: Upload Windows Coverage / 上传 Windows 覆盖率
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-coverage-report
           path: coverage/
@@ -209,9 +208,9 @@ jobs:
     runs-on: windows-latest
     needs: [windows-quality]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -229,7 +228,7 @@ jobs:
           tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Windows Failure Evidence / 上传 Windows 失败证据
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-synthetic-browser-results
           path: test-results/
@@ -241,9 +240,9 @@ jobs:
     runs-on: windows-latest
     needs: [windows-quality]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -254,6 +253,8 @@ jobs:
         run: node --test scripts/search-jsx-runtime.test.mjs
       - name: Verify Managed Schema Shipped / 验证托管策略架构已打包
         run: node scripts/verify-managed-schema.mjs
+      - name: Verify extension security / 检查扩展安全
+        run: node scripts/verify-security.mjs
       - name: Verify Bundled Fonts Shipped / 验证内置字体已打包
         run: node scripts/verify-fonts.mjs
       - name: Install Production Browser / 安装正式产物测试浏览器
@@ -263,7 +264,7 @@ jobs:
       - name: Package Production Extension / 打包正式扩展
         run: pnpm package
       - name: Upload Windows Production Artifact / 上传 Windows 正式产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-extension-build
           path: build/
@@ -274,11 +275,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, unit-test]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -293,6 +294,8 @@ jobs:
 
       - name: Verify Managed Schema Shipped
         run: node scripts/verify-managed-schema.mjs
+      - name: Verify extension security / 检查扩展安全
+        run: node scripts/verify-security.mjs
 
       - name: Verify Bundled Fonts Shipped
         run: node scripts/verify-fonts.mjs
@@ -307,7 +310,7 @@ jobs:
         run: pnpm package
 
       - name: Upload Build Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: extension-build
           path: build/

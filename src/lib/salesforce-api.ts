@@ -1,3 +1,4 @@
+import { salesforceRead } from './secure-read'
 // Salesforce API facade - API availability, permission checking, and cache control
 // Delegates search to search-orchestrator and custom commands to custom-command
 
@@ -50,14 +51,7 @@ export async function validateSalesforceSession(sfHost: string): Promise<boolean
     }
 
     const host = normalizeHost(session.hostname)
-    const endpoint = `https://${host}/services/data/v${API_VERSION}/sobjects/`
-    const response = await fetch(endpoint, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${session.key}`,
-        'Content-Type': 'application/json'
-      }
-    })
+    const response = await salesforceRead(host, `/services/data/v${API_VERSION}/sobjects/`, session.key)
 
     const available = response.ok
     markApiAvailability(sfHost, available, session.key)
@@ -117,10 +111,11 @@ class SessionExpiredProbeError extends Error {}
 async function checkViewSetupPermission(apiHost: string, sessionKey: string): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const url = `https://${apiHost}/services/data/v${API_VERSION}/tooling/query?q=SELECT+Id+FROM+ApexClass+LIMIT+1`
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${sessionKey}` }
-      })
+      const response = await salesforceRead(
+        apiHost,
+        `/services/data/v${API_VERSION}/tooling/query?q=SELECT+Id+FROM+ApexClass+LIMIT+1`,
+        sessionKey
+      )
       if (response.ok) return true
       if (response.status === 401) throw new SessionExpiredProbeError('Session expired or invalid')
       // 403 is a real, persistable verdict: the user has no View Setup access.
@@ -169,10 +164,11 @@ export async function checkMetadataPermissions(sfHost: string): Promise<string[]
 
       try {
         const apiPath = config.useRestApi ? 'query' : 'tooling/query'
-        const url = `https://${apiHost}/services/data/v${API_VERSION}/${apiPath}?q=SELECT+Id+FROM+${config.object}+LIMIT+1`
-        const response = await fetch(url, {
-          headers: { Authorization: `Bearer ${session.key}` }
-        })
+        const response = await salesforceRead(
+          apiHost,
+          `/services/data/v${API_VERSION}/${apiPath}?q=SELECT+Id+FROM+${config.object}+LIMIT+1`,
+          session.key
+        )
         if (!response.ok) {
           const text = await response.text()
           if (response.status === 401) throw new SessionExpiredProbeError('Session expired or invalid')

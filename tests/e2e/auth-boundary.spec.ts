@@ -85,7 +85,7 @@ test('built cookie bridge binds real content-script messages to their organizati
       const id = contentWorld!
       expect(await message(cdp, id, { message: 'getSfHost', url: page.url() })).toBe(resolvedHost)
       expect(await message(cdp, id, { message: 'getSession', sfHost: resolvedHost })).toEqual({
-        key: session,
+        key: expect.stringMatching(/^[a-f0-9]{64}$/),
         hostname: resolvedHost
       })
       if (resolvedHost !== own) expect(await message(cdp, id, { message: 'getSession', sfHost: own })).toBeNull()
@@ -95,6 +95,23 @@ test('built cookie bridge binds real content-script messages to their organizati
       // A normal page script has no runtime connection: no externally_connectable
       // bridge is introduced or assumed by the defensive listener tests.
       expect(await page.evaluate(() => typeof globalThis.chrome?.runtime?.sendMessage)).toBe('undefined')
+      if (source === own) {
+        const first = await message(cdp, id, { message: 'privateSession' })
+        const write = {
+          message: 'privateStorage',
+          operation: 'set',
+          key: 'ultraforce_search_settings',
+          marker: first.marker,
+          value: { theme: 'dark' }
+        }
+        expect(await message(cdp, id, write)).toBe(true)
+        await context.addCookies([{ name: 'sid', value: '00D000000000001!second-user', url: 'https://' + own }])
+        const second = await message(cdp, id, { message: 'privateSession' })
+        expect(second.owner).not.toBe(first.owner)
+        expect(await message(cdp, id, write)).toBe(false)
+        expect(await message(cdp, id, { ...write, operation: 'get', marker: second.marker })).toBeNull()
+        await context.addCookies([{ name: 'sid', value: ownSession, url: 'https://' + own }])
+      }
       await page.close()
     }
     expect(network).not.toContain(other)
