@@ -173,12 +173,17 @@ describe('SettingsPanel toggles and export', () => {
   it('toggles a metadata type via onToggleType', async () => {
     const onToggleType = vi.fn()
     renderPanel({ onToggleType })
-    // selectedTypes=['ApexClass']; the Apex option covers ApexClass,ApexTrigger.
-    // Not all selected => isChecked false => toggles the missing one (ApexTrigger).
     const apexLabel = await screen.findByText('Apex Classes & Triggers')
     const checkbox = apexLabel.closest('label')!.querySelector('input') as HTMLInputElement
     fireEvent.click(checkbox)
-    expect(onToggleType).toHaveBeenCalledWith('ApexTrigger')
+    expect(onToggleType).toHaveBeenCalledWith(['ApexClass', 'ApexTrigger'])
+  })
+
+  it('updates both group types together / 同时更新队列与公共组', async () => {
+    const onToggleType = vi.fn()
+    renderPanel({ onToggleType })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Queues & Public Groups' }))
+    expect(onToggleType).toHaveBeenCalledExactlyOnceWith(['ApexClass', 'Queue', 'Group'])
   })
 
   it('changes the shortcut key via the select', async () => {

@@ -152,9 +152,10 @@ export class UltraForcePage {
    * CDP channel saw it, recoveredUrl when the SW proved the tab exists, and
    * neither only when both channels agree no tab was opened.
    */
-  private async waitForNewPage(timeoutMs: number): Promise<{ page: Page | null; recoveredUrl: string | null }> {
+  private async waitForNewPage(timeoutMs: number, trigger: () => Promise<void>): Promise<{ page: Page | null; recoveredUrl: string | null }> {
     const pagesBefore = this.context.pages().length
     const tabIdsBefore = await this.swTabIds()
+    await trigger()
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
       const pages = this.context.pages()
@@ -210,10 +211,14 @@ export class UltraForcePage {
 
   /** Ensure the modal is closed, regardless of current state */
   async ensureModalClosed() {
-    const isOpen = await this.isShieldActive()
-    if (isOpen) {
+    if (await this.settingsPanel().isVisible()) {
+      await this.page.locator('[data-ultraforce-settings-button]').click()
+      await expect(this.settingsPanel()).toBeHidden()
+    }
+    if (await this.isShieldActive()) {
       await this.page.keyboard.press('Escape')
-      await this.page.waitForTimeout(500)
+      await expect.poll(() => this.isShieldActive()).toBe(false)
+      await expect(this.page.locator('[data-ultraforce-input]')).toBeHidden()
     }
   }
 
@@ -259,8 +264,7 @@ export class UltraForcePage {
    * waitForNewPage), so an opened tab can never be reported as a failure.
    */
   async pressEnterAndWaitForNewTab(timeoutMs: number = 10000): Promise<{ opened: boolean; url: string }> {
-    await this.page.keyboard.press('Enter')
-    const { page, recoveredUrl } = await this.waitForNewPage(timeoutMs)
+    const { page, recoveredUrl } = await this.waitForNewPage(timeoutMs, () => this.page.keyboard.press('Enter'))
     if (page) {
       await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {})
       const url = page.url()
@@ -324,9 +328,7 @@ export class UltraForcePage {
   async clickActionOnRow(text: string, actionTitle: string): Promise<{ opened: boolean; url: string }> {
     const row = this.rowByText(text)
     await row.hover()
-    await row.getByTitle(actionTitle, { exact: true }).click()
-
-    const { page, recoveredUrl } = await this.waitForNewPage(8000)
+    const { page, recoveredUrl } = await this.waitForNewPage(8000, () => row.getByTitle(actionTitle, { exact: true }).click())
     if (page) {
       await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {})
       const url = page.url()

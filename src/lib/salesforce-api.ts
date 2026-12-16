@@ -13,7 +13,7 @@ import {
   hashSession
 } from './unsupported-types'
 import { buildSearchIndex, clearSearchIndex, clearAllSearchIndexes } from './fuzzy-search'
-import { getMetadataWithCache, fetchMetadataFromAPI } from './metadata-fetcher'
+import { ensureMetadataIndex, fetchMetadataFromAPI } from './metadata-fetcher'
 import { METADATA_TYPES } from './metadata-types'
 
 export { searchSalesforceMetadata } from './search-orchestrator'
@@ -267,8 +267,7 @@ export async function warmupMetadataCache(sfHost: string): Promise<void> {
   await Promise.all(
     typesToWarmup.map(async (type) => {
       try {
-        const { data } = await getMetadataWithCache(type, apiHost)
-        buildSearchIndex(type, data, apiHost)
+        await ensureMetadataIndex(type, apiHost)
       } catch (error) {
         logger.error('warmup failed', { type, error })
       }

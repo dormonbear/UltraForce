@@ -550,11 +550,8 @@ const SearchModal: React.FC<SearchModalProps> = ({
     inputRef.current?.focus()
   }
 
-  const handleTypeToggle = (type: string) => {
-    const newTypes = selectedTypes.includes(type) ? selectedTypes.filter((t) => t !== type) : [...selectedTypes, type]
-    if (newTypes.length > 0) {
-      setSelectedTypes(newTypes)
-    }
+  const handleTypeToggle = (types: string[]) => {
+    setSelectedTypes(types)
     setSelectedIndex(0)
   }
 

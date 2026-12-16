@@ -84,12 +84,43 @@ export async function searchSalesforceMetadata(
   }
 
   const apiHost = normalizeHost(session.hostname)
-  const results: Record<string, SearchResult[]> = {}
-  const dotNotation = parseDotNotation(query)
+  const types = [...new Set(selectedTypes)]
+  const realtime = types.filter((type) => ['User', 'Queue', 'Group'].includes(type))
+  const indexed = types.filter((type) => !realtime.includes(type))
+  const [live, metadata] = await Promise.all([
+    Promise.all(
+      query.trim()
+        ? realtime.map(async (type) => {
+            try {
+              const rows =
+                type === 'User'
+                  ? await searchUsersRealtime(query, apiHost)
+                  : await searchGroupsRealtime(query, type === 'Queue' ? 'Queue' : 'Regular', apiHost)
+              return [type, rows] as const
+            } catch (error) {
+              logger.error('search:realtime', { type, error })
+              return [type, [] as SearchResult[]] as const
+            }
+          })
+        : []
+    ),
+    searchIndexedTypes(query, indexed, apiHost, session, useFuzzy, hideManagedPackage)
+  ])
+  return { ...Object.fromEntries(live), ...metadata }
+}
 
-  if (dotNotation) {
-    const dotResults = await handleDotNotationSearch(
-      dotNotation,
+async function searchIndexedTypes(
+  query: string,
+  selectedTypes: string[],
+  apiHost: string,
+  session: { key: string; hostname: string },
+  useFuzzy: boolean,
+  hideManagedPackage: boolean
+) {
+  const dot = parseDotNotation(query)
+  if (dot) {
+    const result = await handleDotNotationSearch(
+      dot,
       query,
       selectedTypes,
       apiHost,
@@ -97,36 +128,9 @@ export async function searchSalesforceMetadata(
       useFuzzy,
       hideManagedPackage
     )
-    if (dotResults) return dotResults
+    if (result) return result
   }
-
-  // Realtime SOQL searches for User/Queue/Group (not cached)
-  const realtimeSearches: Array<{ type: string; search: () => Promise<SearchResult[]> }> = []
-  if (selectedTypes.includes('User') && query.trim())
-    realtimeSearches.push({ type: 'User', search: () => searchUsersRealtime(query, apiHost) })
-  if (selectedTypes.includes('Queue') && query.trim())
-    realtimeSearches.push({ type: 'Queue', search: () => searchGroupsRealtime(query, 'Queue', apiHost) })
-  if (selectedTypes.includes('Group') && query.trim())
-    realtimeSearches.push({ type: 'Group', search: () => searchGroupsRealtime(query, 'Regular', apiHost) })
-
-  for (const { type, search } of realtimeSearches) {
-    try {
-      results[type] = await search()
-    } catch (error) {
-      logger.error(`search:${type.toLowerCase()} failed`, { error })
-      results[type] = []
-    }
-  }
-
-  const typesToSearch = selectedTypes.filter(
-    (t) => t !== 'CustomField' && t !== 'User' && t !== 'Queue' && t !== 'Group'
-  )
-  if (typesToSearch.length > 0) {
-    const otherResults = await searchMetadataTypes(query, typesToSearch, apiHost, useFuzzy, hideManagedPackage)
-    Object.assign(results, otherResults)
-  }
-
-  return results
+  return searchMetadataTypes(query, selectedTypes, apiHost, useFuzzy, hideManagedPackage)
 }
 
 /** Returns null if the dot-notation doesn't match any special handler (falls through to normal search). */
@@ -218,6 +222,12 @@ async function handleProfileDotSearch(
   useFuzzy: boolean,
   hideManagedPackage: boolean
 ): Promise<Record<string, SearchResult[]> | null> {
+  try {
+    await ensureMetadataIndex('Profile', apiHost)
+  } catch (error) {
+    logger.error('search:profile-index', { error })
+    return null
+  }
   const cachedProfiles = searchIndex('', 'Profile', apiHost, { useFuzzy: false, hideManagedPackage: false }).map(
     (r) => ({ id: r.id, name: r.name })
   )
@@ -376,20 +386,17 @@ async function searchGroupsRealtime(
   }
 }
 
-const customSettingCache = new Map<string, Set<string>>()
-
 async function checkIsCustomSetting(objectName: string, sfHost: string): Promise<boolean> {
   const host = normalizeHost(sfHost)
-
-  if (!customSettingCache.has(host)) {
+  try {
     await ensureMetadataIndex('CustomSetting', host)
-    const settings = searchIndex('', 'CustomSetting', host, { useFuzzy: false, hideManagedPackage: false })
-    const settingNames = new Set(settings.map((s) => s.metadata?.QualifiedApiName?.toLowerCase()).filter(Boolean))
-    customSettingCache.set(host, settingNames)
+    return searchIndex('', 'CustomSetting', host, { useFuzzy: false, hideManagedPackage: false }).some(
+      (row) => row.metadata?.QualifiedApiName?.toLowerCase() === objectName.toLowerCase()
+    )
+  } catch (error) {
+    logger.error('search:setting-index', { error })
+    return false
   }
-
-  const settingNames = customSettingCache.get(host)
-  return settingNames?.has(objectName.toLowerCase()) || false
 }
 
 /** Searches cached metadata indexes for all requested types in parallel. */
@@ -402,16 +409,18 @@ async function searchMetadataTypes(
 ): Promise<Record<string, SearchResult[]>> {
   const results: Record<string, SearchResult[]> = {}
 
-  const searchPromises = selectedTypes.map(async (metadataType) => {
-    try {
-      await ensureMetadataIndex(metadataType, apiHost)
-      const searchResults = searchIndex(query, metadataType, apiHost, { useFuzzy, hideManagedPackage })
-      return { type: metadataType, results: searchResults }
-    } catch (error) {
-      logger.error('search:metadata failed', { type: metadataType, error })
-      return { type: metadataType, results: [] }
-    }
-  })
+  const searchPromises = selectedTypes
+    .filter((type) => type !== 'CustomField')
+    .map(async (metadataType) => {
+      try {
+        await ensureMetadataIndex(metadataType, apiHost)
+        const searchResults = searchIndex(query, metadataType, apiHost, { useFuzzy, hideManagedPackage })
+        return { type: metadataType, results: searchResults }
+      } catch (error) {
+        logger.error('search:metadata failed', { type: metadataType, error })
+        return { type: metadataType, results: [] }
+      }
+    })
 
   const searchResults = await Promise.all(searchPromises)
   searchResults.forEach(({ type, results: typeResults }) => {

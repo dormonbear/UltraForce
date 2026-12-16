@@ -316,12 +316,24 @@ export async function ensureCustomSettingRecordIndex(settingName: string, sfHost
   }
 }
 
-export async function ensureMetadataIndex(metadataType: string, sfHost: string): Promise<void> {
-  const { data, fromCache } = await getMetadataWithCache(metadataType, sfHost)
+const pendingIndexes = new Map<string, Promise<void>>()
 
-  if (!fromCache || !hasSearchIndex(metadataType, sfHost)) {
-    buildSearchIndex(metadataType, data, sfHost)
-  }
+export async function ensureMetadataIndex(metadataType: string, sfHost: string): Promise<void> {
+  const host = normalizeHost(sfHost)
+  const cache = MetadataCache.getInstance()
+  if (!REALTIME_TYPES.includes(metadataType) && hasSearchIndex(metadataType, host) && cache.isFresh(host, metadataType))
+    return
+  const epoch = cache.epoch
+  const key = JSON.stringify([host, metadataType, epoch])
+  const pending = pendingIndexes.get(key)
+  if (pending) return pending
+  const load = getMetadataWithCache(metadataType, host)
+    .then(({ data }) => {
+      if (cache.epoch === epoch) buildSearchIndex(metadataType, data, host)
+    })
+    .finally(() => pendingIndexes.delete(key))
+  pendingIndexes.set(key, load)
+  return load
 }
 
 export async function getMetadataWithCache(
@@ -332,10 +344,16 @@ export async function getMetadataWithCache(
   const cache = MetadataCache.getInstance()
   const cacheKey = normalizeHost(sfHost)
 
+  const epoch = cache.epoch
   const skipCache = forceRefresh || REALTIME_TYPES.includes(metadataType)
 
   if (!skipCache) {
-    const cachedData = await cache.get(cacheKey, metadataType)
+    const cachedData = await cache.get(cacheKey, metadataType, async (current) => {
+      const fresh = await fetchMetadataFromAPI(metadataType, cacheKey)
+      if (!current()) return
+      await cache.set(cacheKey, metadataType, fresh)
+      if (cache.epoch === epoch) buildSearchIndex(metadataType, fresh, cacheKey)
+    })
     if (cachedData) {
       if (isStaleCustomObjectCache(metadataType, cachedData)) {
         await cache.delete(cacheKey, metadataType)
@@ -347,7 +365,7 @@ export async function getMetadataWithCache(
 
   const freshData = await fetchMetadataFromAPI(metadataType, sfHost)
 
-  if (!REALTIME_TYPES.includes(metadataType)) {
+  if (cache.epoch === epoch && !REALTIME_TYPES.includes(metadataType)) {
     await cache.set(cacheKey, metadataType, freshData)
   }
 

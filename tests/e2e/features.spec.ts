@@ -60,7 +60,7 @@ test.describe('Features', () => {
     // Then navigate a field result to verify fields loaded
     const result = await uf.tabThenNavigateNewTab()
     expect(result.opened).toBe(true)
-    expect(result.url).toMatch(/\.(salesforce|force)\.com/)
+    expect(result.url).toMatch(/^https:\/\/[\w.-]+\.(salesforce(?:-setup)?|force)\.com\/lightning\/setup\/ObjectManager\/[^/]+\/FieldsAndRelationships\//)
     await uf.closeModal()
   })
 

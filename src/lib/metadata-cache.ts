@@ -52,9 +52,34 @@ function generateDataHash(data: Record<string, unknown>[]): string {
 
 export class MetadataCache {
   private static instance: MetadataCache
-  private refreshPromises = new Map<string, Promise<Record<string, unknown>[]>>()
+  private refreshes = new Map<string, symbol>()
+  private timestamps = new Map<string, number>()
+  private generation = 0
 
-  private constructor() {}
+  get epoch() {
+    return this.generation
+  }
+
+  isFresh(orgId: string, metadataType: string) {
+    const key = getCacheKey(orgId, metadataType)
+    const timestamp = this.timestamps.get(key)
+    if (timestamp === undefined) return false
+    const age = Date.now() - timestamp
+    return age >= 0 && (age <= CACHE_CONFIG.REFRESH_THRESHOLD || (age <= CACHE_CONFIG.TTL && this.refreshes.has(key)))
+  }
+
+  private constructor() {
+    chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area !== 'local') return
+      for (const [key, change] of Object.entries(changes)) {
+        if (!key.startsWith('metadata_')) continue
+        if (!change.newValue || (change.newValue as CacheItem).timestamp !== this.timestamps.get(key)) {
+          this.timestamps.delete(key)
+          this.refreshes.delete(key)
+        }
+      }
+    })
+  }
 
   static getInstance(): MetadataCache {
     if (!MetadataCache.instance) {
@@ -63,7 +88,11 @@ export class MetadataCache {
     return MetadataCache.instance
   }
 
-  async get(orgId: string, metadataType: string): Promise<Record<string, unknown>[] | null> {
+  async get(
+    orgId: string,
+    metadataType: string,
+    refresh?: (current: () => boolean) => Promise<void>
+  ): Promise<Record<string, unknown>[] | null> {
     try {
       const key = getCacheKey(orgId, metadataType)
       const cacheItem = await storageGet<CacheItem>(key)
@@ -77,13 +106,14 @@ export class MetadataCache {
 
       const age = Date.now() - cacheItem.timestamp
 
-      if (age > CACHE_CONFIG.TTL) {
+      if (!Number.isFinite(age) || age < 0 || age > CACHE_CONFIG.TTL) {
         await this.delete(orgId, metadataType)
         return null
       }
 
-      if (age > CACHE_CONFIG.REFRESH_THRESHOLD) {
-        this.triggerBackgroundRefresh(orgId, metadataType)
+      this.timestamps.set(key, cacheItem.timestamp)
+      if (age > CACHE_CONFIG.REFRESH_THRESHOLD && refresh) {
+        this.triggerBackgroundRefresh(key, refresh)
       }
 
       return cacheItem.data
@@ -111,6 +141,7 @@ export class MetadataCache {
       }
 
       await storageSet(key, cacheItem)
+      this.timestamps.set(key, cacheItem.timestamp)
       await this.cleanupIfNeeded()
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error)
@@ -132,6 +163,7 @@ export class MetadataCache {
             hash: generateDataHash(data)
           }
           await storageSet(key, cacheItem)
+          this.timestamps.set(key, cacheItem.timestamp)
         } catch (retryError) {
           logger.error('cache:set-retry-failed', { orgId, metadataType, error: retryError })
         }
@@ -159,13 +191,19 @@ export class MetadataCache {
 
   async delete(orgId: string, metadataType: string): Promise<void> {
     try {
-      await storageRemove(getCacheKey(orgId, metadataType))
+      const key = getCacheKey(orgId, metadataType)
+      this.timestamps.delete(key)
+      this.refreshes.delete(key)
+      await storageRemove(key)
     } catch (error) {
       logger.error('cache:delete', { orgId, metadataType, error })
     }
   }
 
   async clear(): Promise<void> {
+    this.generation++
+    this.timestamps.clear()
+    this.refreshes.clear()
     try {
       const result = await storageGetAll()
       const keysToRemove = Object.keys(result).filter((key) => key.startsWith('metadata_'))
@@ -216,22 +254,21 @@ export class MetadataCache {
     }
   }
 
-  private triggerBackgroundRefresh(orgId: string, metadataType: string): void {
-    const key = `${orgId}_${metadataType}`
-    if (this.refreshPromises.has(key)) return
-
-    const refreshPromise = new Promise<Record<string, unknown>[]>((resolve) => {
-      setTimeout(() => {
-        try {
-          document.dispatchEvent(new CustomEvent('metadataRefreshRequest', { detail: { orgId, metadataType } }))
-        } finally {
-          this.refreshPromises.delete(key)
-        }
-        resolve([])
-      }, 1000)
-    })
-
-    this.refreshPromises.set(key, refreshPromise)
+  private triggerBackgroundRefresh(key: string, refresh: (current: () => boolean) => Promise<void>): void {
+    if (this.refreshes.has(key)) return
+    const token = Symbol()
+    this.refreshes.set(key, token)
+    const current = () => this.refreshes.get(key) === token
+    setTimeout(async () => {
+      if (!current()) return
+      try {
+        await refresh(current)
+      } catch (error) {
+        logger.error('cache:refresh', { error })
+      } finally {
+        if (current()) this.refreshes.delete(key)
+      }
+    }, 1000)
   }
 
   private async cleanupIfNeeded(): Promise<void> {

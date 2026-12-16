@@ -1,5 +1,18 @@
 # Release Notes
 
+## v0.6.2
+
+Release Date: 2026-12-16 / 发布日期：2026-12-16
+
+### Search reliability and speed / 搜索可靠性和速度
+
+- Paste a profile name followed by a period to open its submenu on the first search. Grouped search settings now apply all selected types together.
+  首次搜索时粘贴简档名称和句点即可打开子菜单。组合搜索选项现在会一次保存所有相关类型。
+- Queue, group and user searches run alongside metadata searches. Queries containing periods keep the same 50-result limit per live search.
+  队列、公共组和用户搜索与元数据搜索并行执行。包含句点的实时查询仍按每类最多 50 条结果处理。
+- Searches reuse fresh in-memory indexes and share pending metadata requests. Cached metadata older than two hours refreshes in the background on use. If the refresh fails, existing results remain available until expiry.
+  搜索复用有效的内存索引，合并进行中的同类元数据请求。缓存超过两小时后，下次使用时会在后台刷新。若刷新失败，已有结果在缓存到期前仍可用。
+
 ## v0.6.1
 
 Release Date: 2026-11-19 / 发布日期：2026-11-19

@@ -17,6 +17,7 @@ vi.mock('./auth', () => ({
 
 vi.mock('./metadata-cache', () => {
   const mockInstance = {
+    isFresh: vi.fn().mockReturnValue(false),
     get: vi.fn(),
     set: vi.fn(),
     delete: vi.fn(),
@@ -141,6 +142,7 @@ describe('salesforce-api', () => {
     })
 
     it('should use cached results on cache hit with existing search index', async () => {
+      vi.mocked(mockCache.isFresh).mockReturnValueOnce(true)
       vi.mocked(mockCache.get).mockResolvedValue(apexClassFixtures)
       mockHasSearchIndex.mockReturnValue(true)
       const mockResults: SearchResult[] = [

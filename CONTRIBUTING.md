@@ -127,6 +127,10 @@ On Linux, you may need to use `pnpm exec playwright install --with-deps chromium
 
 在 Linux 上，可能需要像 Ubuntu CI 一样，用 `pnpm exec playwright install --with-deps chromium` 替换第一条命令，以安装 Chromium 所需的系统依赖。
 
+To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:e2e`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
+
+如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:e2e`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
+
 Live-org specs that use the shared extension fixture need an authenticated Salesforce CLI org alias named `ultraforce`, with test data from [agent-script-recipes](https://github.com/trailheadapps/agent-script-recipes). The shared fixture uses full Chromium in new headless mode and runs headless by default. For visible debugging of those specs, set `E2E_VISIBLE=1` or pass `--headed`. Specs that explicitly set a browser mode keep their own setting.
 
 使用共享扩展测试夹具的真实组织用例需要 Salesforce CLI 中已认证且别名为 `ultraforce` 的组织，并使用 [agent-script-recipes](https://github.com/trailheadapps/agent-script-recipes) 的测试数据。共享夹具使用完整的 Chromium，默认以新的无头模式运行。如需打开窗口调试这些用例，可设置 `E2E_VISIBLE=1` 或传入 `--headed`。显式指定浏览器模式的测试文件使用各自的配置。
