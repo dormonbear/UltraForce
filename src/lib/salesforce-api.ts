@@ -232,10 +232,10 @@ export async function refreshMetadataCache(metadataType: string, sfHost: string)
   const cache = MetadataCache.getInstance()
 
   try {
-    await cache.delete(host, metadataType)
-    clearSearchIndex(metadataType, host)
-
+    const epoch = cache.epoch
     const freshData = await fetchMetadataFromAPI(metadataType, host)
+    if (cache.epoch !== epoch) return
+    clearSearchIndex(metadataType, host)
     await cache.set(host, metadataType, freshData)
     buildSearchIndex(metadataType, freshData, host)
 
@@ -278,7 +278,14 @@ export async function warmupMetadataCache(sfHost: string): Promise<void> {
   logger.debug('warmup:done', { types: typesToWarmup.length, ms: Date.now() - start })
 }
 
-export async function clearMetadataCache(): Promise<void> {
+export async function clearMetadataCache(sfHost?: string): Promise<void> {
+  if (sfHost) {
+    const host = normalizeHost(sfHost)
+    await MetadataCache.getInstance().clear(host)
+    await clearUnsupportedTypesCache(host)
+    clearAllSearchIndexes(host)
+    return
+  }
   await MetadataCache.getInstance().clear()
   await clearUnsupportedTypesCache()
   clearAllSearchIndexes()

@@ -113,6 +113,7 @@ export function SearchFooter({
   liveStatusText = '',
   canOpenScopes = false,
   pickerOpen = false,
+  tools,
   completionLabel,
   canOpenResult,
   resultsMode = false
@@ -120,6 +121,7 @@ export function SearchFooter({
   liveStatusText?: string
   canOpenScopes?: boolean
   pickerOpen?: boolean
+  tools?: React.ReactNode
   completionLabel?: string
   canOpenResult?: boolean
   resultsMode?: boolean
@@ -134,6 +136,7 @@ export function SearchFooter({
 
       {resultsMode ? (
         <div className="search-footer-pill">
+          {tools}
           <div className="shortcut-item">
             {canOpenResult ? (
               <>

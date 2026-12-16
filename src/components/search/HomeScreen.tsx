@@ -1,3 +1,4 @@
+import { Collection } from './Collection'
 import { t } from '~lib/i18n'
 // HomeScreen - Replaces the empty state when query is empty.
 // Shows pinned favorites and recent history ordered by last visit time.
@@ -15,7 +16,7 @@ const MAX_FAVORITE_ITEMS = 10
 
 interface HomeScreenProps {
   /** Navigate to a URL directly. */
-  onNavigate: (url: string) => void
+  onNavigate: (url: string, missing?: FavoriteItem | HistoryItem) => void
   /** Toggle favorite status for an item. */
   onToggleFavorite: (item: Omit<FavoriteItem, 'pinnedAt'>) => void
   /** Remove item from history. */
@@ -83,8 +84,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const visibleFavorites = useMemo(() => favorites.slice(0, MAX_FAVORITE_ITEMS), [favorites])
 
   const handleItemClick = useCallback(
-    (url: string) => {
-      onNavigate(url)
+    (item: FavoriteItem | HistoryItem) => {
+      if (item.url) onNavigate(item.url)
+      else onNavigate('', item)
     },
     [onNavigate]
   )
@@ -115,6 +117,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const showHistory = section !== 'favorites' && recentItems.length > 0
   const hasContent = showFavorites || showHistory
 
+  if (section === 'favorites' && favorites.length)
+    return <Collection items={favorites} onNavigate={onNavigate} onToggle={onToggleFavorite} />
   if (!hasContent && section) {
     return (
       <div className="home-screen">
@@ -163,10 +167,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           <HomeItems items={visibleFavorites}>
             {visibleFavorites.map((item, index) => (
               <div
-                key={item.id}
+                key={item.type + ':' + item.id}
                 className="home-item"
                 data-home-row={index}
-                onClick={() => handleItemClick(item.url)}
+                onClick={() => handleItemClick(item)}
                 role="button"
                 tabIndex={0}
                 title={`${item.name} (${item.type})`}
@@ -216,7 +220,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                 key={`${item.id}-${item.type}`}
                 className="home-item"
                 data-home-row={index}
-                onClick={() => handleItemClick(item.url)}
+                onClick={() => handleItemClick(item)}
                 role="button"
                 tabIndex={0}
                 title={t('{name} ({type}) - visited {count}x', {
@@ -233,15 +237,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                 </span>
                 <span className="home-item-time">{formatRelativeTime(item.lastVisitedAt)}</span>
                 <button
-                  className={`home-item-action home-item-pin${isFavorite(item.id) ? ' home-item-pinned' : ''}`}
+                  className={`home-item-action home-item-pin${isFavorite(item.id, item.type) ? ' home-item-pinned' : ''}`}
                   onClick={(e) => handleFavoriteToggle(e, item)}
-                  title={isFavorite(item.id) ? t('Unpin') : t('Pin to favorites')}
+                  title={isFavorite(item.id, item.type) ? t('Unpin') : t('Pin to favorites')}
                 >
                   <svg
                     width="14"
                     height="14"
                     viewBox="0 0 24 24"
-                    fill={isFavorite(item.id) ? 'currentColor' : 'none'}
+                    fill={isFavorite(item.id, item.type) ? 'currentColor' : 'none'}
                     stroke="currentColor"
                     strokeWidth="2"
                   >

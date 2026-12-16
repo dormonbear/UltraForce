@@ -230,6 +230,15 @@ describe('MetadataCache', () => {
   })
 
   describe('clear', () => {
+    it('clears only the selected org / 仅清除当前组织缓存', async () => {
+      chrome.storage.local.get.mockResolvedValue({
+        metadata_org1_ApexClass: {},
+        metadata_org11_ApexClass: {},
+        ultraforce_scope__org1: ['Flow']
+      })
+      await cache.clear('org1')
+      expect(chrome.storage.local.remove).toHaveBeenCalledWith(['metadata_org1_ApexClass'])
+    })
     it('should remove all metadata_ prefixed keys', async () => {
       chrome.storage.local.get.mockResolvedValue({
         metadata_org1_ApexClass: {},

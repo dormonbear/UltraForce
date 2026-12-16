@@ -89,9 +89,10 @@ developer. They can still contain organization information and personal content.
 | Storage | Contents and purpose |
 | --- | --- |
 | `settings`, `ultraforce_search_settings` | Preferences and user-configured commands, including SOQL templates |
+| `ultraforce_scope__<host>` | Search types selected for this organization |
 | `ultraforce_queries__<host>` | Optional local history of up to 10 searches per organization |
 | `ultraforce_history__<host>` | Up to 200 recent items per organization, including names, URLs, descriptions, visit counts, and timestamps |
-| `ultraforce_favorites__<host>` | Items you pin, including names, URLs, and descriptions, scoped to an organization |
+| `ultraforce_favorites__<host>` | Items you pin, including names, URLs, descriptions, group names and order, scoped to an organization |
 | `metadata_<orgId>_<type>` | Metadata names, labels, namespaces and related catalog information, with a 24-hour TTL and a 5 MiB cache cap |
 | `ultraforce_unsupported_types` | Inaccessible metadata types, check timestamps and a session-change fingerprint |
 | `ultraforce_version_check` | The locally seen extension version and notification status |
@@ -99,9 +100,10 @@ developer. They can still contain organization information and personal content.
 | 存储键 | 内容和用途 |
 | --- | --- |
 | `settings`、`ultraforce_search_settings` | 偏好设置和用户配置的命令，包括 SOQL 模板 |
+| `ultraforce_scope__<host>` | 为当前组织选择的搜索类型 |
 | `ultraforce_queries__<host>` | 可选的本地搜索词历史，每个组织最多 10 条 |
 | `ultraforce_history__<host>` | 每个组织最多 200 条最近访问记录，包括名称、URL、描述、访问次数和时间戳 |
-| `ultraforce_favorites__<host>` | 按组织保存您收藏的项目，包括名称、URL 和描述 |
+| `ultraforce_favorites__<host>` | 按组织保存您收藏的项目，包括名称、URL、描述、分组名和顺序 |
 | `metadata_<orgId>_<type>` | 元数据名称、标签、命名空间及相关目录信息，缓存有效期为 24 小时，上限为 5 MiB |
 | `ultraforce_unsupported_types` | 无法访问的元数据类型、检查时间戳和用于识别会话变更的指纹 |
 | `ultraforce_version_check` | 本地已见过的扩展版本及通知状态 |
@@ -117,6 +119,15 @@ lists are not automatically persisted.
 记录预览使用内存缓存，最多保留 50 个条目，有效期为五分钟。历史记录和收藏可能保留
 您访问或收藏的项目所显示的名称或描述，因此相关记录内容可能存在于这些本地功能中，
 但查询结果列表不会自动持久化。
+
+Quick actions write to the clipboard only when you choose a copy action. Previews use
+metadata from the current search. Repeated broad searches may reuse up to three
+result pages per large index in memory. Clearing this organization’s metadata cache
+also clears its in-memory search indexes in the current tab.
+
+快捷操作仅在您选择复制时写入剪贴板。预览复用当前搜索的元数据。
+重复的宽泛搜索可复用内存中每个大型索引最近的最多三页结果。
+清除此组织的元数据缓存时也会清除当前标签页中该组织的内存搜索索引。
 
 Ranking uses favorites, recent visits, visit counts and the current record object locally.
 Search history is off by default. If enabled in Settings → Local data, opening a result

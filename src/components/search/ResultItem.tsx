@@ -145,7 +145,7 @@ const ResultItem: React.FC<ResultItemProps> = ({
                   id: result.id,
                   name: result.name,
                   type: result.type,
-                  url: '',
+                  url: result.url || '',
                   description: result.description
                 })
               }}
@@ -278,6 +278,9 @@ const ResultItem: React.FC<ResultItemProps> = ({
 // per-row callbacks (see ResultRow), so ignoring their identity here is safe
 // and avoids re-rendering every row on each keystroke.
 const arePropsEqual = (prev: ResultItemProps, next: ResultItemProps): boolean =>
+  prev.pattern === next.pattern &&
+  prev.optionId === next.optionId &&
+  prev.result.url === next.result.url &&
   prev.result.id === next.result.id &&
   prev.isSelected === next.isSelected &&
   prev.isFavorite === next.isFavorite &&

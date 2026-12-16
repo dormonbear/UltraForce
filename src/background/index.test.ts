@@ -4,6 +4,8 @@ vi.mock('~lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
 vi.mock('~lib/storage-service', () => ({
+  storageGet: vi.fn().mockResolvedValue(null),
+  queryHistoryKey: (host: string) => 'ultraforce_queries__' + host,
   storageSet: vi.fn().mockResolvedValue(undefined),
   storageRemove: vi.fn().mockResolvedValue(undefined),
   STORAGE_KEYS: { LEGACY_SETTINGS: 'settings' }
@@ -47,6 +49,13 @@ describe('background message handlers', () => {
     chrome.cookies.getAll.mockResolvedValue([])
   })
 
+  it('binds history changes to the sender org / 搜索历史操作限定在发送方组织', async () => {
+    const request = { message: 'queryHistory', host: 'myorg.my.salesforce.com', operation: 'enable' }
+    expect(await invoke(request, { url: 'https://example.org' })).toBe(false)
+    expect(await invoke({ ...request, host: 'example.org' })).toBe(false)
+    expect(await invoke(request)).toBe(true)
+    expect(storageSet).toHaveBeenCalledWith('ultraforce_queries__myorg.my.salesforce.com', [])
+  })
   it('ping responds with success', async () => {
     const res = await invoke({ action: 'ping' })
     expect(res).toEqual({ success: true, message: 'Background script is running' })

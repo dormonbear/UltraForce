@@ -29,14 +29,24 @@ it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据�
   samples.sort((a, b) => a - b)
   const broadStart = performance.now()
   const pin = String(count - 1)
-  const broad = searchIndex('Weather', 'ApexClass', host, {
-    limit: 50,
-    ranking: { weights: new Map([['ApexClass', new Map([[pin, 16]])]]) }
-  })
+  const prefix = () =>
+    searchIndex('Weather', 'ApexClass', host, {
+      limit: 50,
+      ranking: { weights: new Map([['ApexClass', new Map([[pin, 16]])]]) }
+    })
+  const broad = prefix()
   expect(broad[0].id).toBe(pin)
   const prefixMs = Math.round(performance.now() - broadStart)
   expect(broad).toHaveLength(50)
+  const repeatStart = performance.now()
+  const repeated = prefix()
+  const repeatMs = performance.now() - repeatStart
+  expect(repeated).toEqual(broad)
+  expect(repeatMs).toBeLessThan(50)
+  expect(prefixMs).toBeLessThan(1500)
+  expect(searchIndex('Weather', 'ApexClass', host, { limit: 50 })[0].id).not.toBe(pin)
   const metrics = {
+    repeatMs,
     prefixMs,
     count,
     buildMs: build,
@@ -48,7 +58,7 @@ it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据�
   process.stdout.write(JSON.stringify(metrics) + '\n')
   expect(metrics.warmReads).toBe(0)
   expect(metrics.warmRequests).toBe(0)
-  expect(metrics.p95Ms).toBeLessThan(1000)
+  expect(metrics.p95Ms).toBeLessThan(650)
   rest.mockReset()
   clearAllSearchIndexes()
 })

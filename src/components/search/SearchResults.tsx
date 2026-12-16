@@ -52,7 +52,7 @@ interface SearchResultsProps {
   collapsedGroups?: Record<string, boolean>
   onToggleCollapse?: (type: string) => void
   onToggleFavorite?: (item: Omit<FavoriteItem, 'pinnedAt'>) => void
-  isFavorite?: (id: string) => boolean
+  isFavorite?: (id: string, type: string) => boolean
   /** id referenced by the combobox input's aria-controls. */
   listboxId?: string
 }
@@ -183,7 +183,7 @@ const SearchResults: React.FC<SearchResultsProps> = ({
                 pattern={pattern}
                 total={virtual ? layout.count : undefined}
                 isSelected={i === active}
-                isFavorite={isFavorite?.(result.id)}
+                isFavorite={isFavorite?.(result.id, result.type)}
                 optionIndex={start + i}
                 onResultClick={onResultClick}
                 onActionClick={onActionClick}

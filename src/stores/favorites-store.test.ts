@@ -150,7 +150,7 @@ describe('favorites-store', () => {
 
     it('should unpin a pinned item and return false', () => {
       useFavoritesStore.setState({
-        items: [makeFavorite({ id: '001' })]
+        items: [makeFavorite({ id: '001', type: 'CustomObject' })]
       })
 
       const result = useFavoritesStore.getState().toggleFavorite({
@@ -325,4 +325,17 @@ describe('favorites-store', () => {
       expect(fakeStore.get(scopedKey)).toBeDefined()
     })
   })
+})
+
+it('groups and reorders only the matching type / 仅分组和移动对应类型的收藏', () => {
+  const a = makeFavorite({ id: '1', type: 'ApexClass' })
+  const b = makeFavorite({ id: '1', type: 'CustomObject' })
+  useFavoritesStore.setState({ items: [a] })
+  const store = useFavoritesStore.getState()
+  expect(store.toggleFavorite(b)).toBe(true)
+  store.organize(a, ' Dev ', b)
+  expect(useFavoritesStore.getState().items[0]).toMatchObject({ type: 'ApexClass', group: 'Dev' })
+  expect(store.toggleFavorite(b)).toBe(false)
+  expect(store.isFavorite('1', 'ApexClass')).toBe(true)
+  expect(store.isFavorite('1', 'CustomObject')).toBe(false)
 })
