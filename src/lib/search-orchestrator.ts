@@ -45,6 +45,13 @@ interface SfGroupSearchRecord extends Record<string, unknown> {
   Email?: string
 }
 
+interface SearchContext {
+  apiHost: string
+  signal?: AbortSignal
+  useFuzzy: boolean
+  hideManagedPackage: boolean
+}
+
 interface DotNotationResult {
   objectName: string
   fieldQuery: string
@@ -68,16 +75,18 @@ export async function searchSalesforceMetadata(
   query: string,
   selectedTypes: string[],
   sfHost: string,
-  options: { useFuzzy?: boolean; hideManagedPackage?: boolean } = {}
+  options: { signal?: AbortSignal; useFuzzy?: boolean; hideManagedPackage?: boolean } = {}
 ): Promise<Record<string, SearchResult[]>> {
-  const { useFuzzy = true, hideManagedPackage = true } = options
+  const { signal, useFuzzy = true, hideManagedPackage = true } = options
 
   if (!sfHost) {
     logger.error('searchSalesforceMetadata: missing sfHost')
     return {}
   }
 
+  if (signal?.aborted) return {}
   const session = await getSession(sfHost)
+  if (signal?.aborted) return {}
   if (!session) {
     logger.error('searchSalesforceMetadata: no session', { host: sfHost })
     return {}
@@ -94,8 +103,8 @@ export async function searchSalesforceMetadata(
             try {
               const rows =
                 type === 'User'
-                  ? await searchUsersRealtime(query, apiHost)
-                  : await searchGroupsRealtime(query, type === 'Queue' ? 'Queue' : 'Regular', apiHost)
+                  ? await searchUsersRealtime(query, apiHost, signal)
+                  : await searchGroupsRealtime(query, type === 'Queue' ? 'Queue' : 'Regular', apiHost, signal)
               return [type, rows] as const
             } catch (error) {
               logger.error('search:realtime', { type, error })
@@ -104,33 +113,19 @@ export async function searchSalesforceMetadata(
           })
         : []
     ),
-    searchIndexedTypes(query, indexed, apiHost, session, useFuzzy, hideManagedPackage)
+    searchIndexedTypes(query, indexed, { apiHost, signal, useFuzzy, hideManagedPackage })
   ])
+  if (signal?.aborted) return {}
   return { ...Object.fromEntries(live), ...metadata }
 }
 
-async function searchIndexedTypes(
-  query: string,
-  selectedTypes: string[],
-  apiHost: string,
-  session: { key: string; hostname: string },
-  useFuzzy: boolean,
-  hideManagedPackage: boolean
-) {
+async function searchIndexedTypes(query: string, selectedTypes: string[], context: SearchContext) {
   const dot = parseDotNotation(query)
   if (dot) {
-    const result = await handleDotNotationSearch(
-      dot,
-      query,
-      selectedTypes,
-      apiHost,
-      session,
-      useFuzzy,
-      hideManagedPackage
-    )
+    const result = await handleDotNotationSearch(dot, query, selectedTypes, context)
     if (result) return result
   }
-  return searchMetadataTypes(query, selectedTypes, apiHost, useFuzzy, hideManagedPackage)
+  return searchMetadataTypes(query, selectedTypes, context)
 }
 
 /** Returns null if the dot-notation doesn't match any special handler (falls through to normal search). */
@@ -138,11 +133,9 @@ async function handleDotNotationSearch(
   dotNotation: DotNotationResult,
   query: string,
   selectedTypes: string[],
-  apiHost: string,
-  session: { key: string; hostname: string },
-  useFuzzy: boolean,
-  hideManagedPackage: boolean
+  context: SearchContext
 ): Promise<Record<string, SearchResult[]> | null> {
+  const { apiHost, signal, useFuzzy, hideManagedPackage } = context
   const { objectName, fieldQuery, isCMDT } = dotNotation
   const results: Record<string, SearchResult[]> = {}
 
@@ -151,6 +144,7 @@ async function handleDotNotationSearch(
     logger.debug('search:cmdt-record', { cmdt: objectName, query: fieldQuery })
     try {
       await ensureCMDTRecordIndex(objectName, apiHost)
+      if (signal?.aborted) return {}
       results['CustomMetadataType'] = hasSearchIndex(`CMDTRecord:${objectName}`, apiHost)
         ? searchIndex(fieldQuery, `CMDTRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
         : []
@@ -158,17 +152,19 @@ async function handleDotNotationSearch(
       logger.error('search:cmdt-record failed', { cmdt: objectName, error })
       results['CustomMetadataType'] = []
     }
-    await mergeOtherTypes(results, query, selectedTypes, 'CustomMetadataType', apiHost, useFuzzy, hideManagedPackage)
+    await mergeOtherTypes(results, query, selectedTypes, 'CustomMetadataType', context)
     return results
   }
 
   // Custom Setting record search: "MySetting__c.RecordName"
   if (!isCMDT && selectedTypes.includes('CustomSetting')) {
     const isCustomSetting = await checkIsCustomSetting(objectName, apiHost)
+    if (signal?.aborted) return {}
     if (isCustomSetting) {
       logger.debug('search:custom-setting-record', { setting: objectName, query: fieldQuery })
       try {
         await ensureCustomSettingRecordIndex(objectName, apiHost)
+        if (signal?.aborted) return {}
         results['CustomSetting'] = hasSearchIndex(`CustomSettingRecord:${objectName}`, apiHost)
           ? searchIndex(fieldQuery, `CustomSettingRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
           : []
@@ -176,21 +172,14 @@ async function handleDotNotationSearch(
         logger.error('search:custom-setting-record failed', { setting: objectName, error })
         results['CustomSetting'] = []
       }
-      await mergeOtherTypes(results, query, selectedTypes, 'CustomSetting', apiHost, useFuzzy, hideManagedPackage)
+      await mergeOtherTypes(results, query, selectedTypes, 'CustomSetting', context)
       return results
     }
   }
 
   // Profile sub-data search: "System Administrator.Users.john"
   if (!isCMDT && selectedTypes.includes('Profile')) {
-    const profileResult = await handleProfileDotSearch(
-      query,
-      apiHost,
-      session,
-      selectedTypes,
-      useFuzzy,
-      hideManagedPackage
-    )
+    const profileResult = await handleProfileDotSearch(query, selectedTypes, context)
     if (profileResult) return profileResult
   }
 
@@ -199,6 +188,7 @@ async function handleDotNotationSearch(
     logger.debug('search:field', { object: objectName, query: fieldQuery })
     try {
       await ensureFieldIndex(objectName, apiHost)
+      if (signal?.aborted) return {}
       results['CustomField'] = hasSearchIndex(`Field:${objectName}`, apiHost)
         ? searchIndex(fieldQuery, `Field:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
         : []
@@ -206,7 +196,7 @@ async function handleDotNotationSearch(
       logger.error('search:field failed', { object: objectName, error })
       results['CustomField'] = []
     }
-    await mergeOtherTypes(results, query, selectedTypes, 'CustomField', apiHost, useFuzzy, hideManagedPackage)
+    await mergeOtherTypes(results, query, selectedTypes, 'CustomField', context)
     return results
   }
 
@@ -216,18 +206,17 @@ async function handleDotNotationSearch(
 /** Profile dot-notation: returns null if the query doesn't match a cached profile name. */
 async function handleProfileDotSearch(
   query: string,
-  apiHost: string,
-  session: { key: string; hostname: string },
   selectedTypes: string[],
-  useFuzzy: boolean,
-  hideManagedPackage: boolean
+  context: SearchContext
 ): Promise<Record<string, SearchResult[]> | null> {
+  const { apiHost, signal } = context
   try {
     await ensureMetadataIndex('Profile', apiHost)
   } catch (error) {
     logger.error('search:profile-index', { error })
     return null
   }
+  if (signal?.aborted) return {}
   const cachedProfiles = searchIndex('', 'Profile', apiHost, { useFuzzy: false, hideManagedPackage: false }).map(
     (r) => ({ id: r.id, name: r.name })
   )
@@ -247,7 +236,7 @@ async function handleProfileDotSearch(
     results['Profile'] = subMenu
   } else {
     logger.debug('search:profile-subdata', { profile: profileName, subCategory, filter })
-    let subResults = await dispatchProfileSubQuery(subCategory, profileId, apiHost, session.key)
+    let subResults = await dispatchProfileSubQuery(subCategory, profileId, apiHost, signal)
     subResults = subResults.map((r) => ({
       ...r,
       metadata: { ...r.metadata, profileName, _subCategory: subCategory }
@@ -258,7 +247,7 @@ async function handleProfileDotSearch(
     results['Profile'] = subResults
   }
 
-  await mergeOtherTypes(results, query, selectedTypes, 'Profile', apiHost, useFuzzy, hideManagedPackage)
+  await mergeOtherTypes(results, query, selectedTypes, 'Profile', context)
   return results
 }
 
@@ -266,25 +255,25 @@ async function dispatchProfileSubQuery(
   subCategory: string,
   profileId: string,
   apiHost: string,
-  sessionKey: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   switch (subCategory) {
     case 'Users':
-      return queryProfileUsers(profileId, apiHost, sessionKey)
+      return queryProfileUsers(profileId, apiHost, signal)
     case 'ObjectPermissions':
-      return queryProfileObjectPermissions(profileId, apiHost, sessionKey)
+      return queryProfileObjectPermissions(profileId, apiHost, signal)
     case 'FieldPermissions':
-      return queryProfileFieldPermissions(profileId, apiHost, sessionKey)
+      return queryProfileFieldPermissions(profileId, apiHost, signal)
     case 'CustomPermissions':
-      return queryProfileCustomPermissions(profileId, apiHost, sessionKey)
+      return queryProfileCustomPermissions(profileId, apiHost, signal)
     case 'ApexClassAccess':
-      return queryProfileApexClassAccess(profileId, apiHost, sessionKey)
+      return queryProfileApexClassAccess(profileId, apiHost, signal)
     case 'VFPageAccess':
-      return queryProfileVFPageAccess(profileId, apiHost, sessionKey)
+      return queryProfileVFPageAccess(profileId, apiHost, signal)
     case 'ConnectedApps':
-      return queryProfileConnectedApps(profileId, apiHost, sessionKey)
+      return queryProfileConnectedApps(profileId, apiHost, signal)
     case 'AssignedApps':
-      return queryProfileAssignedApps(profileId, apiHost, sessionKey)
+      return queryProfileAssignedApps(profileId, apiHost, signal)
     default:
       return []
   }
@@ -295,17 +284,15 @@ async function mergeOtherTypes(
   query: string,
   selectedTypes: string[],
   excludeType: string,
-  apiHost: string,
-  useFuzzy: boolean,
-  hideManagedPackage: boolean
+  context: SearchContext
 ): Promise<void> {
   const otherTypes = selectedTypes.filter((t) => t !== excludeType)
   if (otherTypes.length > 0) {
-    Object.assign(results, await searchMetadataTypes(query, otherTypes, apiHost, useFuzzy, hideManagedPackage))
+    Object.assign(results, await searchMetadataTypes(query, otherTypes, context))
   }
 }
 
-async function searchUsersRealtime(searchTerm: string, sfHost: string): Promise<SearchResult[]> {
+async function searchUsersRealtime(searchTerm: string, sfHost: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const host = normalizeHost(sfHost)
   const start = Date.now()
   const escaped = escapeSoql(searchTerm)
@@ -317,7 +304,7 @@ async function searchUsersRealtime(searchTerm: string, sfHost: string): Promise<
   logger.debug('search:user:soql', { query })
 
   try {
-    const records = await fetchAllPages<SfUserSearchRecord>(host, queryPath)
+    const records = await fetchAllPages<SfUserSearchRecord>(host, queryPath, { signal })
     logger.debug('search:user', { term: searchTerm, count: records.length, ms: Date.now() - start })
 
     return records.map((record) => {
@@ -336,6 +323,7 @@ async function searchUsersRealtime(searchTerm: string, sfHost: string): Promise<
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('search:user failed', { term: searchTerm, error })
     return []
   }
@@ -344,7 +332,8 @@ async function searchUsersRealtime(searchTerm: string, sfHost: string): Promise<
 async function searchGroupsRealtime(
   searchTerm: string,
   groupType: 'Queue' | 'Regular',
-  sfHost: string
+  sfHost: string,
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   const host = normalizeHost(sfHost)
   const start = Date.now()
@@ -361,7 +350,7 @@ async function searchGroupsRealtime(
   logger.debug(`search:${resultType.toLowerCase()}:soql`, { query })
 
   try {
-    const records = await fetchAllPages<SfGroupSearchRecord>(host, queryPath)
+    const records = await fetchAllPages<SfGroupSearchRecord>(host, queryPath, { signal })
     logger.debug(`search:${resultType.toLowerCase()}`, {
       term: searchTerm,
       count: records.length,
@@ -381,6 +370,7 @@ async function searchGroupsRealtime(
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error(`search:${resultType.toLowerCase()} failed`, { term: searchTerm, error })
     return []
   }
@@ -403,17 +393,18 @@ async function checkIsCustomSetting(objectName: string, sfHost: string): Promise
 async function searchMetadataTypes(
   query: string,
   selectedTypes: string[],
-  apiHost: string,
-  useFuzzy: boolean,
-  hideManagedPackage: boolean
+  context: SearchContext
 ): Promise<Record<string, SearchResult[]>> {
   const results: Record<string, SearchResult[]> = {}
 
+  const { apiHost, signal, useFuzzy, hideManagedPackage } = context
+  if (signal?.aborted) return {}
   const searchPromises = selectedTypes
     .filter((type) => type !== 'CustomField')
     .map(async (metadataType) => {
       try {
         await ensureMetadataIndex(metadataType, apiHost)
+        if (signal?.aborted) return { type: metadataType, results: [] }
         const searchResults = searchIndex(query, metadataType, apiHost, { useFuzzy, hideManagedPackage })
         return { type: metadataType, results: searchResults }
       } catch (error) {

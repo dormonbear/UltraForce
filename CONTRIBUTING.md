@@ -48,11 +48,16 @@ pnpm dev
 | `pnpm dev` | `plasmo dev` | Start the dev server with hot reload / 启动支持热重载的开发服务器 |
 | `pnpm build` | `plasmo build` | Build the production extension / 构建生产版扩展 |
 | `pnpm test:run` | `vitest --run` | Run unit tests / 运行单元测试 |
+| `pnpm test:performance` | `vitest --run --config vitest.performance.config.mts` | Search benchmarks / 搜索基准 |
 | `pnpm lint` | `oxlint src` | Check source with Oxlint / 使用 Oxlint 检查源码 |
 | `pnpm lint:fix` | `oxlint src --fix` | Apply Oxlint fixes / 应用 Oxlint 自动修复 |
 | `pnpm format` | `oxfmt src` | Format source with Oxfmt / 使用 Oxfmt 格式化源码 |
 | `pnpm format:check` | `oxfmt --check src` | Check source formatting / 检查源码格式 |
 | `pnpm type-check` | `tsc --noEmit` | Check TypeScript types / 检查 TypeScript 类型 |
+
+The search benchmark generates 10k, 50k and 100k Apex classes locally. Three concurrent cold loads must share one mocked request. Each size reports build time and p50/p95 for 30 warm lookups. CI requires p95 below 1 second and zero extra API or storage reads. Timings exclude Salesforce network latency and UI rendering.
+
+搜索基准在本地生成 1 万、5 万和 10 万条 Apex 类记录。三个并发冷加载必须共享一次模拟请求。每档报告建索引耗时及 30 次热查询的 p50 和 p95。CI 要求 p95 低于 1 秒，且不额外调用 API 或读取存储。计时不含 Salesforce 网络延迟和界面渲染。
 
 ## Code Style
 

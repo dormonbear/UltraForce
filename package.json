@@ -18,6 +18,7 @@
     "format:check": "oxfmt --check src",
     "test": "vitest",
     "test:run": "vitest --run",
+    "test:performance": "vitest --run --config vitest.performance.config.mts",
     "test:e2e": "pnpm build:e2e && playwright test",
     "type-check": "tsc --noEmit",
     "release:patch": "node scripts/bump-version.mjs patch",

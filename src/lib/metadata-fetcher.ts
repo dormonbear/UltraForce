@@ -11,6 +11,7 @@ import { normalizeHost, escapeSoqlLiteral } from './domain-utils'
 import { buildSearchIndex, hasSearchIndex } from './fuzzy-search'
 
 export interface FetchOptions {
+  signal?: AbortSignal
   maxRecords?: number
   onBatch?: (records: Record<string, unknown>[]) => Promise<void>
   skipLocalCollection?: boolean
@@ -49,7 +50,9 @@ export async function fetchAllPages<T extends Record<string, unknown> = Record<s
   let fetchedCount = 0
 
   while (path) {
-    const data: SfQueryResponse<T> = await sfRest<SfQueryResponse<T>>(sfHost, path)
+    options.signal?.throwIfAborted()
+    const data: SfQueryResponse<T> = await sfRest<SfQueryResponse<T>>(sfHost, path, { signal: options.signal })
+    options.signal?.throwIfAborted()
     const records: T[] = data.records || []
 
     if (totalSize === null && data.totalSize !== undefined) {
@@ -289,51 +292,69 @@ async function fetchRecordsForCustomSetting(
   }
 }
 
-export async function ensureFieldIndex(objectName: string, sfHost: string): Promise<void> {
-  if (hasSearchIndex(`Field:${objectName}`, sfHost)) return
-
-  const fields = await fetchFieldsForObject(objectName, sfHost)
-  if (fields.length > 0) {
-    buildSearchIndex(`Field:${objectName}`, fields, sfHost)
-  }
-}
-
-export async function ensureCMDTRecordIndex(cmdtName: string, sfHost: string): Promise<void> {
-  if (hasSearchIndex(`CMDTRecord:${cmdtName}`, sfHost)) return
-
-  const records = await fetchRecordsForCMDT(cmdtName, sfHost)
-  if (records.length > 0) {
-    buildSearchIndex(`CMDTRecord:${cmdtName}`, records, sfHost)
-  }
-}
-
-export async function ensureCustomSettingRecordIndex(settingName: string, sfHost: string): Promise<void> {
-  if (hasSearchIndex(`CustomSettingRecord:${settingName}`, sfHost)) return
-
-  const records = await fetchRecordsForCustomSetting(settingName, sfHost)
-  if (records.length > 0) {
-    buildSearchIndex(`CustomSettingRecord:${settingName}`, records, sfHost)
-  }
-}
-
 const pendingIndexes = new Map<string, Promise<void>>()
+
+// Index builds outlive the initiating query and can serve the next one. / 索引构建独立于发起查询，供后续查询复用。
+function shareBuild(key: string, build: () => Promise<void>): Promise<void> {
+  const pending = pendingIndexes.get(key)
+  if (pending) return pending
+  const load = build().finally(() => pendingIndexes.delete(key))
+  pendingIndexes.set(key, load)
+  return load
+}
+
+async function ensureChildIndex(
+  type: string,
+  name: string,
+  host: string,
+  fetchRows: (name: string, host: string) => Promise<Record<string, unknown>[]>
+) {
+  const index = type + ':' + name
+  if (hasSearchIndex(index, host)) return
+  const cache = MetadataCache.getInstance()
+  const epoch = cache.epoch
+  const parent = type === 'Field' ? 'CustomObject' : type === 'CMDTRecord' ? 'CustomMetadataType' : 'CustomSetting'
+  const revision = cache.revision(host, parent)
+  await shareBuild(JSON.stringify([host, index, epoch, revision]), async () => {
+    const rows = await fetchRows(name, host)
+    if (rows.length && epoch === cache.epoch && revision === cache.revision(host, parent))
+      buildSearchIndex(index, rows, host)
+  })
+}
+
+export function ensureFieldIndex(name: string, host: string) {
+  return ensureChildIndex('Field', name, host, fetchFieldsForObject)
+}
+
+export function ensureCMDTRecordIndex(name: string, host: string) {
+  return ensureChildIndex('CMDTRecord', name, host, fetchRecordsForCMDT)
+}
+
+export function ensureCustomSettingRecordIndex(name: string, host: string) {
+  return ensureChildIndex('CustomSettingRecord', name, host, fetchRecordsForCustomSetting)
+}
 
 export async function ensureMetadataIndex(metadataType: string, sfHost: string): Promise<void> {
   const host = normalizeHost(sfHost)
   const cache = MetadataCache.getInstance()
-  if (!REALTIME_TYPES.includes(metadataType) && hasSearchIndex(metadataType, host) && cache.isFresh(host, metadataType))
-    return
   const epoch = cache.epoch
-  const key = JSON.stringify([host, metadataType, epoch])
+  const revision = cache.revision(host, metadataType)
+  const key = JSON.stringify([host, metadataType, epoch, revision])
   const pending = pendingIndexes.get(key)
   if (pending) return pending
-  const load = getMetadataWithCache(metadataType, host)
-    .then(({ data }) => {
-      if (cache.epoch === epoch) buildSearchIndex(metadataType, data, host)
-    })
-    .finally(() => pendingIndexes.delete(key))
-  pendingIndexes.set(key, load)
-  return load
+  if (!REALTIME_TYPES.includes(metadataType) && hasSearchIndex(metadataType, host) && cache.isFresh(host, metadataType))
+    return
+  await shareBuild(key, async () => {
+    const { data } = await getMetadataWithCache(metadataType, host)
+    if (cache.epoch !== epoch) return
+    if (cache.revision(host, metadataType) !== revision) {
+      // Prefer a concurrent writer's data over our older response. / 优先使用其他标签页刚写入的数据。
+      const latest = await cache.get(host, metadataType)
+      if (latest && cache.epoch === epoch) buildSearchIndex(metadataType, latest, host)
+      return
+    }
+    buildSearchIndex(metadataType, data, host)
+  })
 }
 
 export async function getMetadataWithCache(
@@ -345,27 +366,29 @@ export async function getMetadataWithCache(
   const cacheKey = normalizeHost(sfHost)
 
   const epoch = cache.epoch
+  const revision = cache.revision(cacheKey, metadataType)
+  const currentRevision = () => cache.epoch === epoch && cache.revision(cacheKey, metadataType) === revision
   const skipCache = forceRefresh || REALTIME_TYPES.includes(metadataType)
 
   if (!skipCache) {
-    const cachedData = await cache.get(cacheKey, metadataType, async (current) => {
-      const fresh = await fetchMetadataFromAPI(metadataType, cacheKey)
-      if (!current()) return
-      await cache.set(cacheKey, metadataType, fresh)
-      if (cache.epoch === epoch) buildSearchIndex(metadataType, fresh, cacheKey)
-    })
-    if (cachedData) {
-      if (isStaleCustomObjectCache(metadataType, cachedData)) {
-        await cache.delete(cacheKey, metadataType)
-      } else {
-        return { data: cachedData, fromCache: true }
-      }
-    }
+    const cachedData = await cache.get(
+      cacheKey,
+      metadataType,
+      async (current) => {
+        const fresh = await fetchMetadataFromAPI(metadataType, cacheKey)
+        if (!current() || !currentRevision()) return
+        await cache.set(cacheKey, metadataType, fresh)
+        if (currentRevision()) buildSearchIndex(metadataType, fresh, cacheKey)
+      },
+      (data) => !isStaleCustomObjectCache(metadataType, data)
+    )
+    if (cachedData) return { data: cachedData, fromCache: true }
   }
 
+  if (!currentRevision()) return { data: [], fromCache: false }
   const freshData = await fetchMetadataFromAPI(metadataType, sfHost)
 
-  if (cache.epoch === epoch && !REALTIME_TYPES.includes(metadataType)) {
+  if (currentRevision() && !REALTIME_TYPES.includes(metadataType)) {
     await cache.set(cacheKey, metadataType, freshData)
   }
 
