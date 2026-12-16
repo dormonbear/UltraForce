@@ -69,7 +69,8 @@ class UltraForceWindowManager {
   private containerElement: HTMLElement | null = null
   private shadowRoot: ShadowRoot | null = null
   private cleanupFunctions: (() => void)[] = []
-  private searchNonce = 0
+  private activeSearch?: AbortController
+
   private _isInitialized = false
 
   private options: Required<WindowManagerOptions> = {
@@ -313,6 +314,7 @@ class UltraForceWindowManager {
   }
 
   private finishHide(): void {
+    this.cancelSearch()
     if (!useSearchStore.getState().isVisible) {
       this.log('Modal already hidden')
       return
@@ -367,6 +369,8 @@ class UltraForceWindowManager {
           onClose: () => this.finishHide(),
           exitControl: this.exitControl,
           onSearch: this.handleSearch.bind(this),
+          onCancelSearch: this.cancelSearch,
+          onSearchPending: () => useSearchStore.setState({ searchResults: {}, searchError: null, isLoading: true }),
           onCustomSearch: this.handleCustomSearch.bind(this),
           onSetupSearch: this.handleSetupShortcutSearch.bind(this),
           onResultClick: this.handleResultClick.bind(this),
@@ -385,6 +389,18 @@ class UltraForceWindowManager {
     this.log('React component rendered with error boundary')
   }
 
+  private cancelSearch = () => {
+    this.activeSearch?.abort()
+    this.activeSearch = undefined
+    useSearchStore.setState({ searchResults: {}, searchError: null, isLoading: false })
+  }
+
+  private beginSearch(): AbortSignal {
+    this.activeSearch?.abort()
+    this.activeSearch = new AbortController()
+    return this.activeSearch.signal
+  }
+
   private async handleSearch(
     query: string,
     selectedTypes: string[],
@@ -395,6 +411,7 @@ class UltraForceWindowManager {
       `Search requested: "${query}" for types: ${selectedTypes.join(', ')}, fuzzy: ${useFuzzy}, hideManagedPkg: ${hideManagedPkg}`
     )
 
+    const signal = this.beginSearch()
     const { sfHost } = useSessionStore.getState()
     if (!sfHost) {
       logger.error('No SF host available for search')
@@ -402,29 +419,24 @@ class UltraForceWindowManager {
       return
     }
 
-    const currentNonce = ++this.searchNonce
     useSearchStore.getState().setLoading(true)
     this.emit('searchStart', { query, selectedTypes })
 
     try {
       const results = await searchSalesforceMetadata(query, selectedTypes, sfHost, {
         useFuzzy,
+        signal,
         hideManagedPackage: hideManagedPkg
       })
 
-      if (currentNonce !== this.searchNonce) {
-        this.log(`Discarding stale search results (nonce ${currentNonce} vs ${this.searchNonce})`)
-        return
-      }
+      if (signal.aborted) return
 
       useSearchStore.getState().setResults(results)
       this.emit('searchSuccess', results)
-    } catch (error: any) {
-      if (currentNonce !== this.searchNonce) {
-        return
-      }
+    } catch (error) {
+      if (signal.aborted) return
       logger.error('Search failed:', error)
-      useSearchStore.getState().setError(error.message || 'Search failed')
+      useSearchStore.getState().setError(error instanceof Error ? error.message : 'Search failed')
       this.emit('searchError', error)
     }
   }
@@ -438,18 +450,20 @@ class UltraForceWindowManager {
   ): Promise<void> {
     this.log(`Custom search requested: "${query}" with template, tooling: ${useToolingApi}`)
 
+    const signal = this.beginSearch()
     const { sfHost } = useSessionStore.getState()
     if (!sfHost) {
       logger.error('No SF host available for custom search')
+      useSearchStore.getState().setError('Not connected to Salesforce. Please refresh the page.')
       return
     }
 
-    const currentNonce = ++this.searchNonce
     useSearchStore.getState().setLoading(true)
     this.emit('searchStart', { query, customCommand: true })
 
     try {
       const options: CustomCommandOptions = {
+        signal,
         soqlTemplate,
         searchQuery: query,
         useToolingApi,
@@ -458,25 +472,20 @@ class UltraForceWindowManager {
       }
       const results = await executeCustomCommand(options, sfHost)
 
-      if (currentNonce !== this.searchNonce) {
-        this.log(`Discarding stale custom search results (nonce ${currentNonce} vs ${this.searchNonce})`)
-        return
-      }
+      if (signal.aborted) return
 
       useSearchStore.getState().setResults({ CustomQuery: results })
       this.emit('searchSuccess', { CustomQuery: results })
-    } catch (error: any) {
-      if (currentNonce !== this.searchNonce) {
-        return
-      }
+    } catch (error) {
+      if (signal.aborted) return
       logger.error('Custom search failed:', error)
-      useSearchStore.getState().setError(error.message || 'Custom search failed')
+      useSearchStore.getState().setError(error instanceof Error ? error.message : 'Custom search failed')
       this.emit('searchError', error)
     }
   }
 
   private async handleSetupShortcutSearch(query: string): Promise<void> {
-    const currentNonce = ++this.searchNonce
+    const signal = this.beginSearch()
     const { sfHost } = useSessionStore.getState()
     const { navigationMode } = useSettingsStore.getState()
     const { userLightningPreference } = useSessionStore.getState()
@@ -503,8 +512,8 @@ class UltraForceWindowManager {
 
     const results: SearchResult[] = []
 
-    const currentLayout = await this.getCurrentRecordLayoutUrl()
-    if (currentNonce !== this.searchNonce) return
+    const currentLayout = await this.getCurrentRecordLayoutUrl(signal)
+    if (signal.aborted) return
 
     if (currentLayout) {
       const name = t('{object} Page Layout', { object: currentLayout.objectApiName })
@@ -735,6 +744,7 @@ class UltraForceWindowManager {
   }
 
   public async destroy(): Promise<void> {
+    this.cancelSearch()
     this.log('Destroying WindowManager...')
     this._isInitialized = false
 

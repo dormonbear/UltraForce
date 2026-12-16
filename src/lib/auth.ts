@@ -68,7 +68,9 @@ export async function sfRest<T = unknown>(
 ): Promise<T> {
   const { method = 'GET', body, api = 'normal', signal } = options
 
+  signal?.throwIfAborted()
   const session = await getSession(sfHost)
+  signal?.throwIfAborted()
   if (!session) {
     throw new Error('No valid session found. Please log in to Salesforce.')
   }

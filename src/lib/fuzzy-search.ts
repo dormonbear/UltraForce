@@ -456,6 +456,17 @@ function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {
 export function clearSearchIndex(metadataType: string, sfHost: string): void {
   const indexKey = `${sfHost}:${metadataType}`
   searchIndexes.delete(indexKey)
+  const children: Record<string, string> = {
+    CustomObject: 'Field',
+    CustomMetadataType: 'CMDTRecord',
+    CustomSetting: 'CustomSettingRecord'
+  }
+  const child = children[metadataType]
+  if (child) {
+    for (const key of searchIndexes.keys()) {
+      if (key.startsWith(sfHost + ':' + child + ':')) searchIndexes.delete(key)
+    }
+  }
 }
 
 export function clearAllSearchIndexes(): void {

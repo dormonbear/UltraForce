@@ -1,0 +1,44 @@
+import { expect, it, vi } from 'vitest'
+import { sfRest } from '~lib/auth'
+import { clearAllSearchIndexes, searchIndex } from '~lib/fuzzy-search'
+import { ensureMetadataIndex } from '~lib/metadata-fetcher'
+
+vi.mock('~lib/auth', () => ({ API_VERSION: '62.0', sfRest: vi.fn() }))
+
+it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据搜索', async (count) => {
+  clearAllSearchIndexes()
+  const host = 'bench' + count + '.my.salesforce.com'
+  const rows = Array.from({ length: count }, (_, i) => ({ Id: String(i), Name: 'WeatherService' + i }))
+  const rest = vi.mocked(sfRest)
+  rest.mockReset().mockResolvedValue({ records: rows, done: true })
+  const load = () => ensureMetadataIndex('ApexClass', host)
+  const start = performance.now()
+  await Promise.all([load(), load(), load()])
+  const build = Math.round(performance.now() - start)
+  expect(rest).toHaveBeenCalledOnce()
+  chrome.storage.local.get.mockClear()
+  const samples: number[] = []
+  for (let i = 0; i < 30; i++) {
+    const row = rows[count - 1 - i]
+    const before = performance.now()
+    await load()
+    const found = searchIndex(row.Name, 'ApexClass', host)
+    samples.push(performance.now() - before)
+    expect(found[0].id).toBe(row.Id)
+  }
+  samples.sort((a, b) => a - b)
+  const metrics = {
+    count,
+    buildMs: build,
+    p50Ms: Math.round(samples[14]),
+    p95Ms: Math.round(samples[28]),
+    warmReads: chrome.storage.local.get.mock.calls.length,
+    warmRequests: rest.mock.calls.length - 1
+  }
+  process.stdout.write(JSON.stringify(metrics) + '\n')
+  expect(metrics.warmReads).toBe(0)
+  expect(metrics.warmRequests).toBe(0)
+  expect(metrics.p95Ms).toBeLessThan(1000)
+  rest.mockReset()
+  clearAllSearchIndexes()
+})
