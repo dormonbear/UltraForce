@@ -338,3 +338,34 @@ test('ranks initials and navigates virtual matches / 简称搜索与虚拟列表
   await input.press('ArrowUp')
   await expect(list.locator('#ultraforce-option-25')).toBeInViewport()
 })
+
+test('reuses hot field indexes and reloads evicted objects / 保留常用字段索引并重新加载被淘汰的对象', async ({
+  extensionPage: page
+}) => {
+  const requests: string[] = []
+  await page.route(apiPattern, async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') || ''
+    const object = q.match(/FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '(Object\d+)'/)?.[1]
+    if (!object) return route.fallback()
+    requests.push(object)
+    await route.fulfill({
+      json: {
+        done: true,
+        records: [{ Id: object, QualifiedApiName: 'Name', Label: object + ' Name', DataType: 'Text' }]
+      }
+    })
+  })
+  const input = page.locator('[data-ultraforce-input]')
+  const names = page.locator('[data-ultraforce-result-item] .result-name')
+  async function search(i: number) {
+    const object = 'Object' + i
+    await input.fill(object + '.Name')
+    await expect(names).toHaveText([object + ' Name'])
+  }
+  for (let i = 0; i < 32; i++) await search(i)
+  await search(0)
+  await search(32)
+  await search(0)
+  await search(1)
+  expect(requests).toEqual([...Array.from({ length: 33 }, (_, i) => 'Object' + i), 'Object1'])
+})

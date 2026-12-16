@@ -197,3 +197,16 @@ it('keeps oversized results searchable in memory / 超出缓存预算的结果�
   expect(rest).toHaveBeenCalledOnce()
   expect(chrome.storage.local.set).not.toHaveBeenCalled()
 })
+
+it('refreshes expired fields once even with concurrent searches / 字段过期后并发搜索只刷新一次', async () => {
+  const fields = (Label: string) => ({ records: [{ Id: '1', Label, QualifiedApiName: 'Name', DataType: 'Text' }] })
+  rest.mockResolvedValueOnce(fields('Old')).mockResolvedValueOnce(fields('New'))
+  const search = () => searchSalesforceMetadata('Account.', ['CustomField'], host)
+  expect((await search()).CustomField[0].name).toBe('Old')
+  vi.advanceTimersByTime(7200000 - 1)
+  expect((await search()).CustomField[0].name).toBe('Old')
+  vi.advanceTimersByTime(1)
+  const results = await Promise.all([search(), search()])
+  expect(results.map((r) => r.CustomField[0].name)).toEqual(['New', 'New'])
+  expect(rest).toHaveBeenCalledTimes(2)
+})

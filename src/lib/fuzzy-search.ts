@@ -19,7 +19,32 @@ interface SearchIndexEntry {
   lastUpdated: number
 }
 
-const searchIndexes = new Map<string, SearchIndexEntry>()
+// Object browsing should not evict whole metadata types. Limits apply per content script.
+// 浏览对象时不应挤出整类元数据。每个内容脚本独立限制索引数量。
+const metadataIndexes = new Map<string, SearchIndexEntry>()
+const childIndexes = new Map<string, SearchIndexEntry>()
+const MAX_METADATA_INDEXES = 64
+const MAX_CHILD_INDEXES = 32
+const CHILD_TTL_MS = 2 * 60 * 60 * 1000
+
+function indexPool(type: string) {
+  return type.includes(':') ? childIndexes : metadataIndexes
+}
+
+function readIndex(type: string, host: string) {
+  const pool = indexPool(type)
+  const key = host + ':' + type
+  const index = pool.get(key)
+  if (!index) return
+  // Move hits to the end without extending their lifetime. / 命中时移到末尾，保留原过期时间。
+  pool.delete(key)
+  if (pool === childIndexes) {
+    const age = Date.now() - index.lastUpdated
+    if (age < 0 || age >= CHILD_TTL_MS) return
+  }
+  pool.set(key, index)
+  return index
+}
 
 const FIELD_BOOST = {
   name: 2.0,
@@ -235,7 +260,14 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
 
   miniSearch.addAll(Array.from(recordsMap.values()))
 
-  searchIndexes.set(indexKey, {
+  const pool = indexPool(metadataType)
+  const capacity = pool === childIndexes ? MAX_CHILD_INDEXES : MAX_METADATA_INDEXES
+  pool.delete(indexKey)
+  if (pool.size >= capacity) {
+    const oldest = pool.keys().next()
+    if (!oldest.done) pool.delete(oldest.value)
+  }
+  pool.set(indexKey, {
     miniSearch,
     records: recordsMap,
     lastUpdated: Date.now()
@@ -302,8 +334,7 @@ export function searchIndex(
     typeof useFuzzyOrOptions === 'boolean' ? { useFuzzy: useFuzzyOrOptions } : useFuzzyOrOptions
   const { useFuzzy = true, hideManagedPackage = true } = options
 
-  const indexKey = `${sfHost}:${metadataType}`
-  const index = searchIndexes.get(indexKey)
+  const index = readIndex(metadataType, sfHost)
 
   if (!index) {
     logger.debug('index:missing', { type: metadataType })
@@ -446,7 +477,7 @@ function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {
 
 export function clearSearchIndex(metadataType: string, sfHost: string): void {
   const indexKey = `${sfHost}:${metadataType}`
-  searchIndexes.delete(indexKey)
+  indexPool(metadataType).delete(indexKey)
   const children: Record<string, string> = {
     CustomObject: 'Field',
     CustomMetadataType: 'CMDTRecord',
@@ -454,16 +485,17 @@ export function clearSearchIndex(metadataType: string, sfHost: string): void {
   }
   const child = children[metadataType]
   if (child) {
-    for (const key of searchIndexes.keys()) {
-      if (key.startsWith(sfHost + ':' + child + ':')) searchIndexes.delete(key)
+    for (const key of childIndexes.keys()) {
+      if (key.startsWith(sfHost + ':' + child + ':')) childIndexes.delete(key)
     }
   }
 }
 
 export function clearAllSearchIndexes(): void {
-  searchIndexes.clear()
+  metadataIndexes.clear()
+  childIndexes.clear()
 }
 
 export function hasSearchIndex(metadataType: string, sfHost: string): boolean {
-  return searchIndexes.has(`${sfHost}:${metadataType}`)
+  return readIndex(metadataType, sfHost) !== undefined
 }

@@ -147,11 +147,14 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Build Test Extension / 构建测试扩展
         run: pnpm build:e2e
-      - name: Verify Locales and Privacy Boundaries / 验证语言及隐私边界
+      - name: Verify search, settings and privacy / 验证搜索、设置与隐私
+        env:
+          UF_SYNTHETIC: '1'
         run: >-
           xvfb-run --auto-servernum pnpm exec playwright test
           tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
           tests/e2e/privacy.spec.ts tests/e2e/setup-search-race.spec.ts
+          tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Failure Evidence / 上传失败证据
         if: failure()
         uses: actions/upload-artifact@v4
@@ -217,10 +220,13 @@ jobs:
         run: pnpm exec playwright install chromium
       - name: Build Test Extension / 构建测试扩展
         run: pnpm build:e2e
-      - name: Verify Locales and Privacy Boundaries / 验证语言及隐私边界
+      - name: Verify search, settings and privacy / 验证搜索、设置与隐私
+        env:
+          UF_SYNTHETIC: '1'
         run: >-
           pnpm exec playwright test tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
           tests/e2e/privacy.spec.ts tests/e2e/setup-search-race.spec.ts
+          tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Windows Failure Evidence / 上传 Windows 失败证据
         if: failure()
         uses: actions/upload-artifact@v4

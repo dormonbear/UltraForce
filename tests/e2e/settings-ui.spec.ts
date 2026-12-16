@@ -17,6 +17,10 @@ test.describe('Settings UI custom command CRUD', () => {
     settings = new SettingsPage(extensionContext)
   })
 
+  test.beforeEach(async () => {
+    await uf.ensureModalClosed()
+  })
+
   test.afterEach(async () => {
     await uf.ensureModalClosed()
     await uf.closeExtraTabs()
