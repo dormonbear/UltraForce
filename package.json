@@ -1,6 +1,6 @@
 {
   "name": "ultraforce-plasmo",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "displayName": "UltraForce for Salesforce",
@@ -19,7 +19,9 @@
     "test": "vitest",
     "test:run": "vitest --run",
     "test:performance": "vitest --run --config vitest.performance.config.mts",
-    "test:e2e": "pnpm build:e2e && playwright test",
+    "test:ui": "pnpm build:e2e && node tests/ego/run.mjs",
+    "test:e2e": "pnpm test:ui",
+    "test:extension": "pnpm build:e2e && playwright test",
     "type-check": "tsc --noEmit",
     "release:patch": "node scripts/bump-version.mjs patch",
     "release:minor": "node scripts/bump-version.mjs minor",
@@ -52,11 +54,12 @@
         "description": "__MSG_toggleSearch__"
       }
     },
+    "content_security_policy": {
+      "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+    },
     "permissions": [
       "scripting",
       "storage",
-      "activeTab",
-      "tabs",
       "cookies"
     ],
     "host_permissions": [
@@ -120,6 +123,13 @@
   },
   "pnpm": {
     "overrides": {
+      "cross-spawn@7": "7.1.1",
+      "semver@7": "7.8.6",
+      "semver@6": "6.3.2",
+      "semver@5": "5.7.3",
+      "css-what@6": "8.1.0",
+      "@parcel/reporter-dev-server@2.16.4>@parcel/plugin": "2.9.3",
+      "@parcel/reporter-dev-server@2.9.3": "2.16.4",
       "@svgr/plugin-svgo@6.5.1>deepmerge": "-",
       "@plasmohq/parcel-resolver-post@0.4.5>tsup": "-",
       "@babel/core@7.28.3": "7.29.6",
@@ -143,27 +153,28 @@
       "minimatch@9.0.7>brace-expansion": "5.0.12"
     },
     "patchedDependencies": {
+      "@parcel/reporter-dev-server@2.16.4": "patches/parcel-reporter-dev-server-compat.patch",
       "@plasmohq/parcel-transformer-manifest@0.21.1": "patches/@plasmohq__parcel-transformer-manifest@0.21.1.patch",
       "http-cache-semantics@4.2.0": "patches/http-cache-semantics@4.2.0.patch"
     }
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@playwright/test": "^1.66.0",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.10",
-    "@types/chrome": "^0.3.7",
-    "@types/react": "^19.3.0",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/coverage-v8": "5.1.2",
     "husky": "^9.1.7",
-    "jsdom": "^31.0.0",
-    "lint-staged": "^17.6.0",
-    "oxfmt": "0.78.0",
-    "oxlint": "1.93.0",
+    "jsdom": "^31.2.0",
+    "lint-staged": "^17.7.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "typescript": "^7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.0",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
     "vitest-chrome": "0.1.0",
     "yaml": "2.9.1"
   }

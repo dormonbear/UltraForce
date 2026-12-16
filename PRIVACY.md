@@ -28,17 +28,9 @@ Salesforce API 验证会话、检查权限、搜索元数据、预览记录以�
 请求发往根据您的会话确定的 Salesforce 主机。为执行这些功能，查询内容及所请求的记录或
 元数据标识符会发送给 Salesforce，不会发送给 UltraForce。
 
-The background worker reads the Salesforce `sid` cookie and supplies it to
-content scripts through extension messaging. The session value is held in
-memory and attached to Salesforce requests as `Authorization: Bearer` or
-`X-SFDC-Session`. UltraForce does not persist the session value. The accessibility
-cache stores a short, non-cryptographic session fingerprint to invalidate stale
-permission results after login changes; it is not an authentication credential.
+Only the background worker reads the Salesforce `sid` cookie. It attaches the credential to approved read-only Salesforce requests and refuses redirects. Content scripts receive a session fingerprint. Local keys use a hashed host and user ID, falling back to session isolation when identity is unavailable. Unassigned legacy data stays separate.
 
-后台工作线程读取 Salesforce 的 `sid` Cookie，并通过扩展消息将其传给内容脚本。
-会话值保存在内存中，并通过 `Authorization: Bearer` 或 `X-SFDC-Session` 请求标头随
-Salesforce 请求发送。UltraForce 不会持久保存会话值。可访问性缓存保存简短的非加密
-会话指纹，用于在登录发生变化后使旧的权限检查结果失效。该指纹不是认证凭据。
+只有后台服务读取 Salesforce 的 `sid` Cookie。它只向允许的 Salesforce 只读请求添加凭据，并拒绝重定向。内容脚本接收会话指纹。本地键按主机和用户 ID 的哈希值隔离，无法获取身份时按会话隔离。归属不明的旧数据保持独立。
 
 The cookie bridge accepts only this extension's content-script messages from
 supported HTTPS Salesforce document origins. Host resolution and session
@@ -89,8 +81,10 @@ developer. They can still contain organization information and personal content.
 | Storage | Contents and purpose |
 | --- | --- |
 | `settings`, `ultraforce_search_settings` | Preferences and user-configured commands, including SOQL templates |
+| `ultraforce_scope__<host>` | Search types selected for this organization |
+| `ultraforce_queries__<host>` | Optional local history of up to 10 searches per organization |
 | `ultraforce_history__<host>` | Up to 200 recent items per organization, including names, URLs, descriptions, visit counts, and timestamps |
-| `ultraforce_favorites__<host>` | Items you pin, including names, URLs, and descriptions, scoped to an organization |
+| `ultraforce_favorites__<host>` | Items you pin, including names, URLs, descriptions, group names and order, scoped to an organization |
 | `metadata_<orgId>_<type>` | Metadata names, labels, namespaces and related catalog information, with a 24-hour TTL and a 5 MiB cache cap |
 | `ultraforce_unsupported_types` | Inaccessible metadata types, check timestamps and a session-change fingerprint |
 | `ultraforce_version_check` | The locally seen extension version and notification status |
@@ -98,8 +92,10 @@ developer. They can still contain organization information and personal content.
 | 存储键 | 内容和用途 |
 | --- | --- |
 | `settings`、`ultraforce_search_settings` | 偏好设置和用户配置的命令，包括 SOQL 模板 |
+| `ultraforce_scope__<host>` | 为当前组织选择的搜索类型 |
+| `ultraforce_queries__<host>` | 可选的本地搜索词历史，每个组织最多 10 条 |
 | `ultraforce_history__<host>` | 每个组织最多 200 条最近访问记录，包括名称、URL、描述、访问次数和时间戳 |
-| `ultraforce_favorites__<host>` | 按组织保存您收藏的项目，包括名称、URL 和描述 |
+| `ultraforce_favorites__<host>` | 按组织保存您收藏的项目，包括名称、URL、描述、分组名和顺序 |
 | `metadata_<orgId>_<type>` | 元数据名称、标签、命名空间及相关目录信息，缓存有效期为 24 小时，上限为 5 MiB |
 | `ultraforce_unsupported_types` | 无法访问的元数据类型、检查时间戳和用于识别会话变更的指纹 |
 | `ultraforce_version_check` | 本地已见过的扩展版本及通知状态 |
@@ -115,6 +111,30 @@ lists are not automatically persisted.
 记录预览使用内存缓存，最多保留 50 个条目，有效期为五分钟。历史记录和收藏可能保留
 您访问或收藏的项目所显示的名称或描述，因此相关记录内容可能存在于这些本地功能中，
 但查询结果列表不会自动持久化。
+
+Quick actions write to the clipboard only when you choose a copy action. Previews use
+metadata from the current search. Repeated broad searches may reuse up to three
+result pages per large index in memory. Clearing this organization’s metadata cache
+also clears its in-memory search indexes in the current tab.
+
+快捷操作仅在您选择复制时写入剪贴板。预览复用当前搜索的元数据。
+重复的宽泛搜索可复用内存中每个大型索引最近的最多三页结果。
+清除此组织的元数据缓存时也会清除当前标签页中该组织的内存搜索索引。
+
+The worker restricts local storage to trusted extension contexts. Search terms expire after 7 days by default (1, 7 or 30 days) and are pruned on access. Filtering reduces the likelihood of retaining personal data but cannot detect every sensitive term. By default, session removal clears recent items, searches and cache. Clear my data also removes this account's preferences and favorites for the org.
+
+后台服务将本地存储权限限于受信任的扩展环境。搜索词默认保留 7 天（可选 1、7 或 30 天），访问时清理过期记录。过滤功能可减少个人信息留存，但无法识别所有敏感词。默认移除会话时清理最近访问、搜索词和缓存。「清除我的数据」还会删除该账号在此组织中的偏好设置和收藏。
+
+Ranking uses favorites, recent visits, visit counts and the current record object locally.
+Search history is off by default. If enabled in Settings → Local data, opening a result
+saves the search text on this device. It may include sensitive terms. Clear searches or
+turn the option off to delete them. The list is never uploaded or synced. Choosing a saved
+search runs it again, including any Salesforce requests needed for that search.
+
+排序在本地使用收藏、近期访问、访问次数和当前记录对象。搜索词历史默认关闭。
+在设置 → 本地数据中开启后，打开结果时会在本机保存搜索词，其中可能含敏感信息。
+点击「清除搜索词」或关闭此选项即可删除。历史列表不会上传或同步。
+选择已保存的搜索词会重新执行搜索，包括该搜索所需的 Salesforce 请求。
 
 Use the clear controls for history and favorites to clear the current
 organization's items. Rebuilding metadata cache replaces the current
@@ -162,21 +182,19 @@ The former API Statistics UI and request tracking have been removed.
 
 **权限与验证范围**
 
-The packaged extension requests `scripting`, `storage`, `activeTab`, `tabs`,
-`cookies`, and host permissions for Salesforce-family domains. The
+The packaged extension requests `scripting`, `storage`, `cookies`, and host permissions for Salesforce-family domains. The
 [`scripting` permission](https://developer.chrome.com/docs/extensions/reference/api/scripting)
 lets UltraForce restore search in open Salesforce tabs after an extension update. Chrome
 allows JavaScript/CSS injection with host permissions or temporary active-tab
-access. Cookies support existing-session authentication; tabs and activeTab
-support navigation and the search shortcut. See the manifest configuration in
+access. Cookies support existing-session authentication. See the manifest configuration in
 `package.json` for the exact domain list and the generated production manifest
 for the packaged permission list.
 
-打包后的扩展请求 `scripting`、`storage`、`activeTab`、`tabs`、`cookies`，以及
+打包后的扩展请求 `scripting`、`storage`、`cookies`，以及
 Salesforce 系列域名的主机权限。[`scripting` 权限](https://developer.chrome.com/docs/extensions/reference/api/scripting)
 让 UltraForce 在扩展更新后恢复已打开的 Salesforce 标签页中的搜索功能。
 Chrome 允许在具有主机权限或临时活动标签页访问权限的页面中注入 JavaScript／CSS。
-Cookie 用于现有会话认证；tabs 和 activeTab 支持导航及搜索快捷键。
+Cookie 用于现有会话认证。
 准确域名列表见 `package.json` 中的清单配置，打包权限列表见生成的生产清单。
 
 Regression tests cover error handling without storage writes, request handling

@@ -2,9 +2,11 @@ import { clearSearchIndex } from './fuzzy-search'
 import { logger } from './logger'
 import {
   metadataCacheKey as buildCacheKey,
+  onStorageChanged,
   storageGet,
   storageSet,
   storageRemove,
+  storageBytesInUse,
   storageGetAll
 } from './storage-service'
 
@@ -40,6 +42,10 @@ function getCacheKey(orgId: string, metadataType: string): string {
   return buildCacheKey(orgId, metadataType)
 }
 
+function entryBytes(key: string, value: unknown): number {
+  return new Blob([key, JSON.stringify(value)]).size
+}
+
 export class MetadataCache {
   private static instance: MetadataCache
   private refreshes = new Map<string, symbol>()
@@ -65,7 +71,7 @@ export class MetadataCache {
   }
 
   private constructor() {
-    chrome.storage.onChanged?.addListener((changes, area) => {
+    onStorageChanged((changes, area) => {
       if (area !== 'local') return
       for (const [key, change] of Object.entries(changes)) {
         if (!key.startsWith('metadata_')) continue
@@ -150,7 +156,7 @@ export class MetadataCache {
     const current = () => epoch === this.epoch && this.localWrites.get(key) === writeId
     try {
       // Keep oversized results in memory without evicting other entries. / 超大结果仅保留在内存中，避免挤出其他缓存。
-      if (new Blob([JSON.stringify(item)]).size > CACHE_CONFIG.MAX_CACHE_SIZE) {
+      if (entryBytes(key, item) > CACHE_CONFIG.MAX_CACHE_SIZE) {
         this.timestamps.set(key, item.timestamp)
         return
       }
@@ -178,8 +184,7 @@ export class MetadataCache {
     try {
       const stats = await this.getStats()
       // Remove oldest 50% of entries
-      const sortedEntries = stats.entries.sort((a, b) => b.age - a.age)
-      const entriesToRemove = sortedEntries.slice(0, Math.ceil(sortedEntries.length / 2))
+      const entriesToRemove = stats.entries.slice(0, Math.ceil(stats.entries.length / 2))
 
       for (const entry of entriesToRemove) {
         await storageRemove(entry.key)
@@ -201,7 +206,20 @@ export class MetadataCache {
     }
   }
 
-  async clear(): Promise<void> {
+  async clear(host?: string): Promise<void> {
+    if (host) {
+      this.generation++
+      const keys = Object.keys(await storageGetAll()).filter((key) => key.startsWith('metadata_' + host + '_'))
+      for (const key of new Set([...keys, ...this.timestamps.keys(), ...this.refreshes.keys()])) {
+        if (!key.startsWith('metadata_' + host + '_')) continue
+        this.timestamps.delete(key)
+        this.refreshes.delete(key)
+        this.localWrites.delete(key)
+        this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
+      }
+      if (keys.length) await storageRemove(keys)
+      return
+    }
     this.generation++
     this.localWrites.clear()
     this.revisions.clear()
@@ -226,6 +244,7 @@ export class MetadataCache {
       orgId: string
       metadataType: string
       itemCount: number
+      timestamp: number
       age: number
       size: number
     }>
@@ -233,7 +252,7 @@ export class MetadataCache {
     try {
       const result = await storageGetAll()
       const cacheEntries = Object.entries(result)
-        .filter(([key]) => key.startsWith('metadata_'))
+        .filter(([key, value]) => key.startsWith('metadata_') && Array.isArray((value as CacheItem)?.data))
         .map(([key, value]) => {
           const cacheItem = value as CacheItem
           return {
@@ -241,8 +260,9 @@ export class MetadataCache {
             orgId: cacheItem.orgId,
             metadataType: cacheItem.metadataType,
             itemCount: cacheItem.data.length,
+            timestamp: cacheItem.timestamp,
             age: Date.now() - cacheItem.timestamp,
-            size: JSON.stringify(value).length
+            size: entryBytes(key, value)
           }
         })
 
@@ -276,13 +296,15 @@ export class MetadataCache {
 
   private async cleanupIfNeeded(writtenKey: string): Promise<void> {
     try {
+      // Total usage is an upper bound for metadata. / 全部存储用量是元数据用量的上界。
+      const bytes = await storageBytesInUse()
+      if (bytes !== null && bytes <= CACHE_CONFIG.MAX_CACHE_SIZE) return
       const stats = await this.getStats()
       if (stats.totalSize <= CACHE_CONFIG.MAX_CACHE_SIZE) return
 
-      const sortedEntries = stats.entries.sort((a, b) => b.age - a.age)
       let currentSize = stats.totalSize
 
-      for (const entry of sortedEntries) {
+      for (const entry of stats.entries) {
         if (currentSize <= CACHE_CONFIG.MAX_CACHE_SIZE * 0.8) break
         if (entry.key === writtenKey) continue
         await storageRemove(entry.key)

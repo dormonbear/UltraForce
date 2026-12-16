@@ -38,12 +38,6 @@ vi.mock('./metadata-cache', () => ({
   }
 }))
 
-vi.mock('./domain-utils', () => ({
-  normalizeHost: vi.fn((host: string) => host),
-  isSalesforceDomain: vi.fn().mockReturnValue(true),
-  escapeSoql: vi.fn((input: string) => input)
-}))
-
 vi.mock('./unsupported-types', () => ({
   markTypeUnsupported: vi.fn(),
   getUnsupportedTypes: vi.fn().mockResolvedValue([]),
@@ -654,7 +648,7 @@ describe('UltraForceWindowManager', () => {
         type: 'ApexClass'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('01pDn00000abcde'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('01pDn00000abcde'), '_blank', 'noopener,noreferrer')
     })
 
     it('should navigate to Flow builder', async () => {
@@ -666,7 +660,7 @@ describe('UltraForceWindowManager', () => {
         type: 'Flow'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('flowBuilder'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('flowBuilder'), '_blank', 'noopener,noreferrer')
     })
 
     it('should navigate to user profile page', async () => {
@@ -678,7 +672,7 @@ describe('UltraForceWindowManager', () => {
         type: 'User'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ManageUsers'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ManageUsers'), '_blank', 'noopener,noreferrer')
     })
 
     it('should record User command results in recent history', async () => {
@@ -713,7 +707,7 @@ describe('UltraForceWindowManager', () => {
         metadata: { QualifiedApiName: 'ASR_Hotel__c' }
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ASR_Hotel__c'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ASR_Hotel__c'), '_blank', 'noopener,noreferrer')
     })
 
     it('should navigate to PermissionSet page', async () => {
@@ -725,7 +719,7 @@ describe('UltraForceWindowManager', () => {
         type: 'PermissionSet'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('PermSets'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('PermSets'), '_blank', 'noopener,noreferrer')
     })
 
     it('should navigate to Profile page', async () => {
@@ -737,7 +731,7 @@ describe('UltraForceWindowManager', () => {
         type: 'Profile'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('EnhancedProfiles'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('EnhancedProfiles'), '_blank', 'noopener,noreferrer')
     })
 
     it('should record Profile command results in recent history', async () => {
@@ -772,7 +766,8 @@ describe('UltraForceWindowManager', () => {
 
       expect(openSpy).toHaveBeenCalledWith(
         'https://myorg.my.salesforce-setup.com/lightning/setup/ApexDebugLogs/home',
-        '_blank'
+        '_blank',
+        'noopener,noreferrer'
       )
     })
 
@@ -787,7 +782,7 @@ describe('UltraForceWindowManager', () => {
         url
       })
 
-      expect(openSpy).toHaveBeenCalledWith(url, '_blank')
+      expect(openSpy).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer')
       expect(useHistoryStore.getState().items[0]).toEqual(
         expect.objectContaining({
           id: '005Dn000001abcdef',
@@ -812,7 +807,7 @@ describe('UltraForceWindowManager', () => {
 
       handler(url)
 
-      expect(openSpy).toHaveBeenCalledWith(url, '_blank')
+      expect(openSpy).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer')
       expect(useHistoryStore.getState().items[0]).toEqual(
         expect.objectContaining({
           id: firstVisit.id,
@@ -858,7 +853,7 @@ describe('UltraForceWindowManager', () => {
         type: 'CustomLabel'
       })
 
-      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ExternalStrings'), '_blank')
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('ExternalStrings'), '_blank', 'noopener,noreferrer')
     })
   })
 
@@ -914,6 +909,7 @@ describe('UltraForceWindowManager', () => {
 
       expect(mockSearchMetadata).toHaveBeenCalledWith('test', ['ApexClass'], TEST_HOST, {
         signal: expect.any(AbortSignal),
+        limit: SETTINGS_DEFAULTS.maxResultsPerType,
         useFuzzy: true,
         hideManagedPackage: true
       })

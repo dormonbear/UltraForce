@@ -106,19 +106,14 @@ export async function getCurrentUserId(sfHost: string, signal?: AbortSignal): Pr
   }
 
   try {
-    const apex = encodeURIComponent('throw new System.TypeException(UserInfo.getUserId());')
-    const resp = await sfRest<{ exceptionMessage?: string }>(
-      sfHost,
-      `/services/data/v${API_VERSION}/tooling/executeAnonymous/?anonymousBody=${apex}`,
-      { signal }
-    )
-    const userId = resp?.exceptionMessage?.replace('System.TypeException: ', '')
+    const resp = await sfRest<{ id?: string }>(sfHost, `/services/data/v${API_VERSION}/chatter/users/me`, { signal })
+    const userId = resp?.id
     if (userId && userId.startsWith('005')) {
       currentUserIdCache[hostKey] = userId
       return userId
     }
   } catch {
-    // User may not have Author Apex permission
+    // Identity unavailable. / 无法读取身份。
   }
   return null
 }
@@ -339,4 +334,16 @@ export function _resetCaches(): void {
   for (const key of Object.keys(userLightningPreferenceCache)) delete userLightningPreferenceCache[key]
   for (const key of Object.keys(sobjectPrefixCache)) delete sobjectPrefixCache[key]
   for (const key of Object.keys(sobjectCacheTimestamp)) delete sobjectCacheTimestamp[key]
+}
+
+export function clearRecordContext() {
+  for (const cache of [
+    sobjectPrefixCache,
+    sobjectCacheTimestamp,
+    currentUserIdCache,
+    currentUserProfileIdCache,
+    userLightningPreferenceCache
+  ]) {
+    for (const host of Object.keys(cache)) delete cache[host]
+  }
 }

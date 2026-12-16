@@ -55,9 +55,9 @@ pnpm dev
 | `pnpm format:check` | `oxfmt --check src` | Check source formatting / 检查源码格式 |
 | `pnpm type-check` | `tsc --noEmit` | Check TypeScript types / 检查 TypeScript 类型 |
 
-The search benchmark generates 10k, 50k and 100k Apex classes locally. Three concurrent cold loads must share one mocked request. Each size reports build time and p50/p95 for 30 warm lookups. CI requires p95 below 1 second and zero extra API or storage reads. Timings exclude Salesforce network latency and UI rendering.
+The search benchmark generates 10k, 50k and 100k Apex classes locally. Three concurrent cold loads must share one mocked request. Each size reports build time and p50/p95 for 30 warm lookups. A separate prefix query matches the whole dataset and returns the top 50. CI requires p95 below 650 ms and zero extra API or storage reads. The wide prefix must complete in under 1,500 ms and repeat in under 50 ms. Timings exclude Salesforce network latency and UI rendering. A separate test visits 1,000 objects with 100 fields each and checks that only the 32 most recent field indexes remain in memory.
 
-搜索基准在本地生成 1 万、5 万和 10 万条 Apex 类记录。三个并发冷加载必须共享一次模拟请求。每档报告建索引耗时及 30 次热查询的 p50 和 p95。CI 要求 p95 低于 1 秒，且不额外调用 API 或读取存储。计时不含 Salesforce 网络延迟和界面渲染。
+搜索基准在本地生成 1 万、5 万和 10 万条 Apex 类记录。三个并发冷加载必须共享一次模拟请求。每档报告建索引耗时及 30 次热查询的 p50 和 p95。另测一次命中全部记录的前缀查询，返回前 50 条。CI 要求 p95 低于 650 毫秒，且不额外调用 API 或读取存储。宽泛前缀查询需在 1,500 毫秒内完成，重复查询需低于 50 毫秒。计时不含 Salesforce 网络延迟和界面渲染。另有测试依次访问 1,000 个各含 100 个字段的对象，检查内存中是否只保留最近使用的 32 个字段索引。
 
 ## Code Style
 
@@ -79,6 +79,7 @@ Oxfmt 规定不使用分号、使用单引号、不保留尾随逗号，行宽�
 | `src/lib/` | Search, API, caching, and parsing / 搜索、API、缓存和解析 |
 | `src/stores/` | Zustand stores / Zustand 状态存储 |
 | `src/types/` | TypeScript types / TypeScript 类型 |
+| `tests/ego/` | Ego UI verification via `pnpm test:ui` / 通过 `pnpm test:ui` 使用 Ego 验证界面 |
 | `tests/e2e/` | Playwright end-to-end tests / Playwright 端到端测试 |
 
 - `src/lib/window-manager.ts` mounts the React UI into Shadow DOM. / 将 React 界面挂载到 Shadow DOM。
@@ -132,9 +133,9 @@ On Linux, you may need to use `pnpm exec playwright install --with-deps chromium
 
 在 Linux 上，可能需要像 Ubuntu CI 一样，用 `pnpm exec playwright install --with-deps chromium` 替换第一条命令，以安装 Chromium 所需的系统依赖。
 
-To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:e2e`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
+To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:extension`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
 
-如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:e2e`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
+如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:extension`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
 
 Live-org specs that use the shared extension fixture need an authenticated Salesforce CLI org alias named `ultraforce`, with test data from [agent-script-recipes](https://github.com/trailheadapps/agent-script-recipes). The shared fixture uses full Chromium in new headless mode and runs headless by default. For visible debugging of those specs, set `E2E_VISIBLE=1` or pass `--headed`. Specs that explicitly set a browser mode keep their own setting.
 
@@ -142,12 +143,12 @@ Live-org specs that use the shared extension fixture need an authenticated Sales
 
 ```bash
 sf org login web --alias ultraforce
-pnpm test:e2e
+pnpm test:extension
 ```
 
-`pnpm test:e2e` builds the test extension and runs the full suite. See the [E2E test guide](tests/E2E_TEST_GUIDE.md) for test data and patterns.
+`pnpm test:extension` builds the test extension and runs the full suite. See the [E2E test guide](tests/E2E_TEST_GUIDE.md) for test data and patterns.
 
-`pnpm test:e2e` 会构建测试版扩展并运行完整测试套件。有关测试数据和用例写法，请参阅[端到端测试指南](tests/E2E_TEST_GUIDE.md)。
+`pnpm test:extension` 会构建测试版扩展并运行完整测试套件。有关测试数据和用例写法，请参阅[端到端测试指南](tests/E2E_TEST_GUIDE.md)。
 
 ## Making Changes
 

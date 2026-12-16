@@ -145,7 +145,8 @@ export function createKeyboardInterceptor(
       const activeEl = shadowRoot?.activeElement
       const searchInput = opts.getInput()
       const inSettings = activeEl && !searchInput && opts.getModal?.()?.contains(activeEl)
-      const settingsNavigation = inSettings && (e.key === 'Tab' || e.key === 'Escape')
+      const settingsNavigation =
+        (inSettings || activeEl instanceof HTMLInputElement) && (e.key === 'Tab' || e.key === 'Escape')
       if (
         activeEl &&
         activeEl !== searchInput &&
@@ -160,6 +161,32 @@ export function createKeyboardInterceptor(
     }
 
     const hasCtrlOrCmd = e.ctrlKey || e.metaKey
+
+    const modal = opts.getModal?.()
+    const toolsOpen = modal?.hasAttribute('data-tools')
+    const toolShortcut =
+      modal?.hasAttribute('data-selected-result') &&
+      ((hasCtrlOrCmd && e.key.toLowerCase() === 'k') ||
+        (e.key === ' ' &&
+          (toolsOpen || modal.hasAttribute('data-arrow-selection')) &&
+          opts.getInput() === e.composedPath()[0]) ||
+        (toolsOpen && hasCtrlOrCmd && e.key.toLowerCase() === 'c'))
+    if (toolShortcut) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (e.type === 'keydown')
+        modal?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: e.key,
+            ctrlKey: e.ctrlKey,
+            metaKey: e.metaKey,
+            shiftKey: e.shiftKey,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      return
+    }
 
     // Ctrl/Cmd + editing shortcuts: stop propagation only (let browser handle)
     if (hasCtrlOrCmd && EDITING_SHORTCUTS.has(e.key.toLowerCase())) {

@@ -22,9 +22,9 @@ Jump directly to Setup pages using the `:g` command.
 
 ### History & Favorites / 历史记录和收藏
 
-Open UltraForce with an empty query to see your **Recent** items (ordered by most recently opened) and pinned **Favorites**. Use the round **History** or **Favorites** button beside the floating search bar to show just that list. Both lists are scoped to the current Salesforce org.
+Open UltraForce with an empty query to see your **Recent** items (ordered by most recently opened) and pinned **Favorites**. Use the round **History** or **Favorites** button beside the floating search bar to show just that list. Both lists are specific to the current org and account. Drag favorites between groups or use **Move up** and **Move down** to reorder them.
 
-在搜索框为空时打开 UltraForce，可看到 **最近访问**（按最近打开的时间排序）和已固定的 **收藏**。点击悬浮搜索栏旁的圆形 **历史记录** 或 **收藏** 按钮，即可单独查看对应列表。两个列表均按当前 Salesforce 组织区分。
+在搜索框为空时打开 UltraForce，可看到 **最近访问**（按最近打开的时间排序）和已固定的 **收藏**。点击悬浮搜索栏旁的圆形 **历史记录** 或 **收藏** 按钮，即可单独查看对应列表。两个列表均按当前组织和账号区分。可在分组间拖动收藏，或用「上移」「下移」调整顺序。
 
 ### Accessibility
 

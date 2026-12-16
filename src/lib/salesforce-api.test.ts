@@ -117,7 +117,11 @@ const TEST_HOST = 'myorg.my.salesforce.com'
 const TEST_SESSION = { key: 'test-session-key-12345', hostname: TEST_HOST }
 
 // Mock global fetch for fetchAllPages
-const mockFetch = vi.fn()
+const mockFetch = vi.hoisted(() => vi.fn())
+vi.mock('./secure-read', async (original) => ({
+  ...(await original<typeof import('./secure-read')>()),
+  salesforceRead: mockFetch
+}))
 
 describe('salesforce-api', () => {
   beforeEach(() => {
@@ -631,7 +635,7 @@ describe('salesforce-api', () => {
   })
 
   describe('refreshMetadataCache', () => {
-    it('should delete old cache and rebuild with fresh data', async () => {
+    it('replaces the cache only after fetching data / 获取新数据后再替换缓存', async () => {
       mockSfRest.mockResolvedValue({
         totalSize: apexClassFixtures.length,
         done: true,
@@ -640,7 +644,7 @@ describe('salesforce-api', () => {
 
       await refreshMetadataCache('ApexClass', TEST_HOST)
 
-      expect(mockCache.delete).toHaveBeenCalled()
+      expect(mockCache.delete).not.toHaveBeenCalled()
       expect(mockClearSearchIndex).toHaveBeenCalledWith('ApexClass', TEST_HOST)
       expect(mockCache.set).toHaveBeenCalled()
       expect(mockBuildSearchIndex).toHaveBeenCalled()

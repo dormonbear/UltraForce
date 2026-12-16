@@ -1,3 +1,4 @@
+import { openDestination } from '~lib/destination'
 import { useSearchStore } from '~stores/search-store'
 import { useSessionStore } from '~stores/session-store'
 import { useSettingsStore } from '~stores/settings-store'
@@ -43,7 +44,7 @@ export async function handleFieldsNavigation(hide: () => Promise<void>): Promise
     )
     if (url) {
       useSearchStore.getState().setLoading(false)
-      window.open(url, '_blank')
+      openDestination(url)
       if (useSettingsStore.getState().closeOnNavigate) {
         void hide()
       }
@@ -76,7 +77,7 @@ export async function handleRecordTypeNavigation(hide: () => Promise<void>): Pro
     )
     if (url) {
       useSearchStore.getState().setLoading(false)
-      window.open(url, '_blank')
+      openDestination(url)
       if (useSettingsStore.getState().closeOnNavigate) {
         void hide()
       }
@@ -98,7 +99,7 @@ export async function handlePageLayoutNavigation(
     const result = await getLayout()
     if (result) {
       useSearchStore.getState().setLoading(false)
-      window.open(result.url, '_blank')
+      openDestination(result.url)
       if (useSettingsStore.getState().closeOnNavigate) {
         void hide()
       }

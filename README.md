@@ -155,7 +155,10 @@ Paste one or more Salesforce record IDs (15 or 18 characters) or record URLs int
 | `Up/Down` | Navigate results |
 | `Enter` | Open selected result (or navigate to record ID) |
 | `Tab` | Autocomplete (Object -> `.` for fields, CMDT/Custom Setting -> `.` for records) |
-| `Esc` | Close |
+| `Cmd/Ctrl + K` | Show actions for the selected result |
+| `Space` | Preview after using the arrow keys |
+| `Cmd/Ctrl + C` / `Cmd/Ctrl + Shift + C` | Copy the API name or Salesforce URL in the actions menu when available |
+| `Esc` | Go back or close |
 
 | 按键 | 操作 |
 | --- | --- |
@@ -163,7 +166,14 @@ Paste one or more Salesforce record IDs (15 or 18 characters) or record URLs int
 | 上／下方向键 | 浏览结果 |
 | `Enter` | 打开选中的结果或跳转到记录 ID |
 | `Tab` | 自动补全（在对象名称后添加 `.` 搜索字段，在自定义元数据类型或自定义设置名称后添加 `.` 搜索记录） |
-| `Esc` | 关闭 |
+| `Cmd/Ctrl + K` | 显示选中结果的快捷操作 |
+| 空格 | 使用方向键选择后预览 |
+| `Cmd/Ctrl + C` / `Cmd/Ctrl + Shift + C` | 在操作菜单复制可用的 API 名称或 Salesforce 链接 |
+| `Esc` | 返回或关闭 |
+
+Open Favorites to name a group, move a favorite or drag it into another group. Clear the group name to remove it from a group. Search types, favorite groups and optional query history are local to each org. Under Settings → Local data, choose Cache details to inspect counts and refresh individual types. Clearing the org cache keeps your preferences and favorites.
+
+打开收藏页可设置分组名、移动收藏或将其拖到另一个分组。清空分组名即可取消分组。搜索类型、收藏分组和可选的搜索词历史按组织保存在本机。在设置 → 本地数据中选择「缓存详情」可查看数量和逐类刷新。清除组织缓存会保留偏好设置与收藏。
 
 ## Settings
 

@@ -175,6 +175,33 @@ describe('MetadataCache', () => {
       expect(storedData[0]).toHaveProperty('Name', 'MyLabel')
     })
 
+    it('avoids reading all storage below budget / 未超预算时不读取全部存储', async () => {
+      chrome.storage.local.getBytesInUse.mockResolvedValueOnce(1024)
+      await cache.set('org123', 'ApexClass', [{ Id: '001' }])
+      expect(chrome.storage.local.get).not.toHaveBeenCalled()
+    })
+
+    it('counts UTF-8 bytes and protects user data / 按 UTF-8 字节统计并保留用户数据', async () => {
+      chrome.storage.local.getBytesInUse.mockResolvedValueOnce(CACHE_CONFIG.MAX_CACHE_SIZE + 100)
+      chrome.storage.local.get.mockResolvedValueOnce({
+        metadata_org123_Profile: {
+          data: [{ Name: '大'.repeat(1800000) }],
+          timestamp: Date.now() - 1000,
+          orgId: 'org123',
+          metadataType: 'Profile'
+        },
+        userSettings: { lang: 'zh' }
+      })
+      await cache.set('org123', 'ApexClass', [])
+      expect(chrome.storage.local.remove).toHaveBeenCalledExactlyOnceWith('metadata_org123_Profile')
+    })
+
+    it('falls back to a scan on measurement failure / 容量查询失败后回退到扫描', async () => {
+      chrome.storage.local.getBytesInUse.mockRejectedValueOnce(new Error('unavailable'))
+      await cache.set('org123', 'Profile', [])
+      expect(chrome.storage.local.get).toHaveBeenCalledWith(null)
+    })
+
     it('should handle quota exceeded by cleaning old entries and retrying', async () => {
       // First set call fails with quota error
       chrome.storage.local.set
@@ -203,6 +230,15 @@ describe('MetadataCache', () => {
   })
 
   describe('clear', () => {
+    it('clears only the selected org / 仅清除当前组织缓存', async () => {
+      chrome.storage.local.get.mockResolvedValue({
+        metadata_org1_ApexClass: {},
+        metadata_org11_ApexClass: {},
+        ultraforce_scope__org1: ['Flow']
+      })
+      await cache.clear('org1')
+      expect(chrome.storage.local.remove).toHaveBeenCalledWith(['metadata_org1_ApexClass'])
+    })
     it('should remove all metadata_ prefixed keys', async () => {
       chrome.storage.local.get.mockResolvedValue({
         metadata_org1_ApexClass: {},

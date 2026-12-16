@@ -20,6 +20,7 @@ export interface FavoriteItem {
   type: string
   url: string
   description?: string
+  group?: string
   pinnedAt: number
 }
 
@@ -31,12 +32,13 @@ interface FavoritesActions {
   /** Add an item to favorites. No-op if already pinned. */
   addFavorite: (item: Omit<FavoriteItem, 'pinnedAt'>) => void
   /** Remove an item from favorites by id. */
-  removeFavorite: (id: string) => void
+  removeFavorite: (id: string, type?: string) => void
   /** Check if an item is pinned. */
-  isFavorite: (id: string) => boolean
+  isFavorite: (id: string, type?: string) => boolean
   /** Toggle favorite status. Returns new pinned state. */
   toggleFavorite: (item: Omit<FavoriteItem, 'pinnedAt'>) => boolean
   /** Clear all favorites. */
+  organize: (item: FavoriteItem, group: string, before?: FavoriteItem) => void
   clearFavorites: () => void
 }
 
@@ -82,23 +84,23 @@ export const useFavoritesStore = create<FavoritesStore>()(
 
       addFavorite: (item) =>
         set((state) => {
-          if (state.items.some((i) => i.id === item.id)) return state
+          if (state.items.some((i) => i.id === item.id && i.type === item.type)) return state
           const newItem: FavoriteItem = { ...item, pinnedAt: Date.now() }
           const updated = [newItem, ...state.items].slice(0, MAX_FAVORITES)
           return { items: updated }
         }),
 
-      removeFavorite: (id) =>
+      removeFavorite: (id, type) =>
         set((state) => ({
-          items: state.items.filter((i) => i.id !== id)
+          items: state.items.filter((i) => i.id !== id || (!!type && type !== i.type))
         })),
 
-      isFavorite: (id) => get().items.some((i) => i.id === id),
+      isFavorite: (id, type) => get().items.some((i) => i.id === id && (!type || type === i.type)),
 
       toggleFavorite: (item) => {
         const current = get()
-        if (current.items.some((i) => i.id === item.id)) {
-          set({ items: current.items.filter((i) => i.id !== item.id) })
+        if (current.items.some((i) => i.id === item.id && i.type === item.type)) {
+          set({ items: current.items.filter((i) => i.id !== item.id || i.type !== item.type) })
           return false
         }
         const newItem: FavoriteItem = { ...item, pinnedAt: Date.now() }
@@ -106,6 +108,16 @@ export const useFavoritesStore = create<FavoritesStore>()(
         return true
       },
 
+      organize: (item, group, before) =>
+        set((state) => {
+          const same = (a: FavoriteItem, b: FavoriteItem) => a.type === b.type && a.id === b.id
+          const source = state.items.find((i) => same(i, item))
+          if (!source || (before && same(source, before))) return state
+          const items = state.items.filter((i) => !same(i, item))
+          const index = before ? items.findIndex((i) => same(i, before)) : -1
+          items.splice(index < 0 ? items.length : index, 0, { ...source, group: group.trim().slice(0, 40) })
+          return { items }
+        }),
       clearFavorites: () => set({ items: [] })
     }),
     {

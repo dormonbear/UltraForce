@@ -1,3 +1,4 @@
+import { validSelect } from './secure-read'
 // Custom command execution - runs user-defined SOQL queries and formats results
 
 import type { SearchResult } from '~types'
@@ -24,6 +25,7 @@ export interface CustomCommandOptions {
 export async function executeCustomCommand(options: CustomCommandOptions, sfHost: string): Promise<SearchResult[]> {
   const { soqlTemplate, searchQuery, useToolingApi, nameField, descriptionFields } = options
 
+  if (!validSelect(soqlTemplate, true) || /[\r\n\0]/.test(searchQuery)) return []
   if (!sfHost) {
     logger.error('executeCustomCommand: missing sfHost')
     return []
@@ -41,12 +43,12 @@ export async function executeCustomCommand(options: CustomCommandOptions, sfHost
   const { searchTerm, filterTerm, isExactMatch } = parseSearchQuery(searchQuery)
 
   const escapedQuery = escapeSoql(searchTerm)
-  const soql = soqlTemplate.replace(/\{query\}/gi, escapedQuery)
+  const soql = soqlTemplate.replace(/\{query\}/gi, () => escapedQuery)
 
   const apiPath = useToolingApi ? 'tooling/query' : 'query'
   const queryPath = `/services/data/v${API_VERSION}/${apiPath}?q=${encodeURIComponent(soql)}`
 
-  logger.debug('custom-command:execute', { soql, api: apiPath })
+  logger.debug('custom-command:execute', { api: apiPath })
 
   try {
     const records = await fetchAllPages(apiHost, queryPath, { maxRecords: 100, signal: options.signal })
@@ -77,7 +79,7 @@ export async function executeCustomCommand(options: CustomCommandOptions, sfHost
   } catch (error: unknown) {
     if (options.signal?.aborted) return []
     const message = error instanceof Error ? error.message : String(error)
-    logger.error('custom-command:error', { soql, error: message })
+    logger.error('custom-command:error')
     throw new Error(formatCustomCommandError(message))
   }
 }

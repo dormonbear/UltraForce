@@ -116,7 +116,7 @@ describe('SearchModal', () => {
     try {
       const { props } = renderModal()
       fireEvent.click(screen.getByTitle('Motion favorite (User)'))
-      expect(open).toHaveBeenCalledWith('/motion', '_blank')
+      expect(open).toHaveBeenCalledWith('https://test.my.salesforce.com/motion', '_blank', 'noopener,noreferrer')
       expect(props.onClose).not.toHaveBeenCalled()
       await act(async () => vi.advanceTimersByTime(140))
       expect(props.onClose).toHaveBeenCalledOnce()
@@ -125,6 +125,38 @@ describe('SearchModal', () => {
       vi.useRealTimers()
       vi.unstubAllGlobals()
     }
+  })
+
+  it('searches for old pins without a saved URL / 没有跳转地址的旧收藏回退到搜索', () => {
+    useFavoritesStore.getState().addFavorite({ id: 'a', name: 'Legacy', type: 'ApexClass', url: '' })
+    renderModal()
+    fireEvent.click(screen.getByText('Legacy'))
+    expect(screen.getByRole('combobox')).toHaveValue('Legacy')
+  })
+
+  it('opens actions, previews the selected object and restores focus / 快捷操作、预览并恢复焦点', async () => {
+    useSearchStore.setState({
+      searchResults: {
+        CustomObject: [
+          { id: 'object', type: 'CustomObject', name: 'Account', metadata: { QualifiedApiName: 'Account' } }
+        ]
+      }
+    })
+    const { container } = renderModal()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'acc' } })
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
+    expect(screen.getByRole('region', { name: 'Quick actions' })).toBeVisible()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(container.querySelector('.tool-list button')).toHaveFocus()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveFocus()
+    fireEvent.click(screen.getByText('Preview'))
+    expect(screen.getByText('Object kind')).toBeVisible()
+    fireEvent.click(screen.getByText('Back'))
+    fireEvent.click(screen.getByText('Actions'))
+    fireEvent.click(screen.getByText('Search fields'))
+    expect(input).toHaveValue('Account.')
   })
 
   describe('error logging', () => {
@@ -212,18 +244,24 @@ describe('SearchModal', () => {
   })
 
   describe('focus reclaim', () => {
-    it('pulls focus back when the host page steals it after open', async () => {
+    it.each([false, true])('respects focus at the next frame / 下一帧按实际焦点恢复输入框 (%s)', async (moveInside) => {
       renderModal()
       const input = screen.getByRole('combobox')
+      const settings = screen.getByRole('button', { name: 'Settings' })
       expect(document.activeElement).toBe(input)
-
       const stealer = document.createElement('input')
       document.body.appendChild(stealer)
-      stealer.focus()
-      expect(document.activeElement).toBe(stealer)
-
-      await waitFor(() => expect(document.activeElement).toBe(input))
-      document.body.removeChild(stealer)
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+      try {
+        stealer.focus()
+        expect(document.activeElement).toBe(stealer)
+        if (moveInside) settings.focus()
+        await act(async () => vi.advanceTimersToNextFrame())
+        expect(document.activeElement).toBe(moveInside ? settings : input)
+      } finally {
+        vi.useRealTimers()
+        stealer.remove()
+      }
     })
 
     it('does not fight focus that moves to another control inside the modal', async () => {
@@ -354,7 +392,7 @@ describe('SearchModal', () => {
           getShadowRoot: () => shadow
         })
         await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Settings' })))
-        const firstSetting = dialog.getByRole('checkbox', { name: 'Apex Classes & Triggers' })
+        const firstSetting = dialog.getByRole('button', { name: 'Appearance' })
         const closeSettings = dialog.getByRole('button', { name: 'Close settings' })
 
         expect(shadow.activeElement).toBe(firstSetting)
@@ -443,7 +481,7 @@ describe('SearchModal', () => {
       await userEvent.type(input, 'Weather')
 
       await waitFor(() => {
-        expect(screen.getByText('WeatherService')).toBeInTheDocument()
+        expect(screen.getByRole('option')).toHaveTextContent('WeatherService')
       })
     })
 
@@ -461,10 +499,10 @@ describe('SearchModal', () => {
       await userEvent.type(input, 'Weather')
 
       await waitFor(() => {
-        expect(screen.getByText('WeatherService')).toBeInTheDocument()
+        expect(screen.getByRole('option')).toHaveTextContent('WeatherService')
       })
 
-      await userEvent.click(screen.getByText('WeatherService'))
+      await userEvent.click(screen.getByRole('option').querySelector('mark')!)
 
       expect(props.onResultClick).toHaveBeenCalledWith(expect.objectContaining({ id: '001', name: 'WeatherService' }))
     })
@@ -633,11 +671,14 @@ describe('SearchModal', () => {
     })
 
     it.each([
-      ['en-US', 'Open', 'Autocomplete'],
-      ['zh-CN', '打开', '自动补全']
+      ['en-US', 'Open', 'Search fields'],
+      ['zh-CN', '打开', '搜索字段']
     ])('localizes the results action pill in %s / 本地化结果操作提示', (locale, open, autocomplete) => {
       const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue([locale])
       try {
+        useSearchStore.setState({
+          searchResults: { CustomObject: [{ id: 'account', name: 'Account', type: 'CustomObject', url: '/account' }] }
+        })
         const { container } = renderModal()
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'acc' } })
         const pill = container.querySelector<HTMLElement>('.search-footer-pill')!
@@ -820,7 +861,7 @@ describe('SearchModal', () => {
         fireEvent.change(input, { target: { value: query } })
         fireEvent.keyDown(input, { key: 'Tab' })
         expect(screen.queryByRole('heading', { name: 'Choose a scope' })).not.toBeInTheDocument()
-        expect(screen.getByText('Autocomplete')).toBeVisible()
+        expect(document.querySelector('.search-footer-pill')?.textContent ?? '').not.toContain('Autocomplete')
       }
     )
 
@@ -947,7 +988,7 @@ describe('SearchModal', () => {
       }
 
       fireEvent.change(input, { target: { value: 'acc' } })
-      expect(screen.getByText('Autocomplete')).toBeVisible()
+      expect(screen.getByText('Search fields')).toBeVisible()
       pressTab()
       expect(input).toHaveValue('Account.')
       expect(screen.queryByRole('heading', { name: 'Choose a scope' })).not.toBeInTheDocument()

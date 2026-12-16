@@ -1,6 +1,9 @@
+import { fingerprint, workerRead } from '~lib/worker-read'
+import { subscribeAccount, privateStorage, ownerFor, logout, notifyTabs } from '~lib/private-storage'
 /** Cookie authentication and extension keyboard actions. */
 import { STORAGE_KEYS, storageSet, storageRemove } from '~lib/storage-service'
 import { logger } from '~lib/logger'
+import { updateQueries } from './query-history'
 import { reinjectContentScripts } from './reinject'
 import { resolveDocumentSession, salesforceDocumentUrl, sessionTargetHost } from './session-resolution'
 
@@ -36,7 +39,59 @@ function trustedDocument(sender: chrome.runtime.MessageSender): URL | null {
   return document
 }
 
+void chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
+chrome.cookies.onChanged?.addListener(({ cookie, removed }) => {
+  if (removed && cookie.name === 'sid') void logout(cookie.domain.replace(/^\./, ''), cookie.value)
+})
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return
+  for (const key of Object.keys(changes)) {
+    const match = /^uf2_([a-f0-9]{64})_(.+)$/.exec(key)
+    if (match) void notifyTabs('privateChange', { owner: match[1], key: match[2] })
+  }
+})
+const reads = new Map<string, AbortController>()
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  const readId = sender.documentId + ':' + request?.id
+  if (request?.message === 'cancelRead' && trustedDocument(sender)) {
+    reads.get(readId)?.abort()
+    sendResponse(true)
+    return false
+  }
+  if (['privateSession', 'privateStorage', 'sfRead', 'queryHistory'].includes(request?.message)) {
+    const doc = trustedDocument(sender)
+    if (!doc) {
+      sendResponse(false)
+      return false
+    }
+    const store = (sender.tab as { cookieStoreId?: string } | undefined)?.cookieStoreId
+    const controller = new AbortController()
+    if (request.message === 'sfRead') reads.set(readId, controller)
+    void (async () => {
+      const { host, cookie } = await resolveDocumentSession(doc, store)
+      if (!cookie) return null
+      const marker = await fingerprint(host, cookie.value)
+      if (request.message === 'sfRead') {
+        if (request.key !== marker || request.sfHost !== host) return null
+        return workerRead(host, cookie.value, request.path, controller.signal)
+      }
+      if (request.message !== 'privateSession' && request.marker !== marker) return false
+      const owner = await ownerFor(host, cookie.value, marker)
+      if (request.message === 'privateSession') {
+        await subscribeAccount(sender, marker, owner)
+        await chrome.storage.session?.set({ [marker]: owner })
+        return { marker, owner }
+      }
+      if (request.message === 'queryHistory') return updateQueries(host, owner, request)
+      return privateStorage(owner, request)
+    })()
+      .then(sendResponse)
+      .catch(() => sendResponse(false))
+      .finally(() => {
+        if (reads.get(readId) === controller) reads.delete(readId)
+      })
+    return true
+  }
   if (request && (request.message === 'getSfHost' || request.message === 'getSession')) {
     const document = trustedDocument(sender)
     const targetUrl = request.message === 'getSfHost' ? salesforceDocumentUrl(request.url) : null
@@ -48,11 +103,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // @ts-expect-error Firefox container tab API
     const storeId = sender.tab?.cookieStoreId
     void resolveDocumentSession(document, storeId)
-      .then((resolved) => {
+      .then(async (resolved) => {
         if (request.message === 'getSfHost') {
           sendResponse(resolved.host)
         } else if (targetHost === document.hostname || targetHost === resolved.host) {
-          sendResponse(resolved.cookie ? { key: resolved.cookie.value, hostname: resolved.host } : null)
+          sendResponse(
+            resolved.cookie
+              ? { key: await fingerprint(resolved.host, resolved.cookie.value), hostname: resolved.host }
+              : null
+          )
         } else {
           sendResponse(null)
         }

@@ -1,3 +1,5 @@
+import { inContent, account } from './account-client'
+import { openDestination, safeDestination } from '~lib/destination'
 import React from 'react'
 import { t } from './i18n'
 import { isExtensionContextValid } from './extension-context'
@@ -12,6 +14,7 @@ import { logger } from '~lib/logger'
 import { useSettingsStore } from '~stores/settings-store'
 import { useSessionStore } from '~stores/session-store'
 import { useSearchStore } from '~stores/search-store'
+import { rankingForHost } from './search-ranking'
 import { useHistoryStore, setHistoryOrgScope } from '~stores/history-store'
 import { setFavoritesOrgScope } from '~stores/favorites-store'
 import { createKeyboardInterceptor } from '~lib/keyboard-interceptor'
@@ -256,6 +259,7 @@ class UltraForceWindowManager {
     await this.loadSession()
     if (!this.options.isContextActive()) return
 
+    if (inContent && (!useSessionStore.getState().hasSession || !(await account()))) return
     // Detect record context
     const { objectApiName: urlObjectApiName, recordId } = getCurrentRecordFromUrl()
     if (recordId) {
@@ -425,6 +429,8 @@ class UltraForceWindowManager {
     try {
       const results = await searchSalesforceMetadata(query, selectedTypes, sfHost, {
         useFuzzy,
+        limit: useSettingsStore.getState().maxResultsPerType,
+        ranking: rankingForHost(sfHost, useSearchStore.getState().recordContext?.objectApiName),
         signal,
         hideManagedPackage: hideManagedPkg
       })
@@ -448,7 +454,7 @@ class UltraForceWindowManager {
     nameField: string,
     descriptionFields?: string[]
   ): Promise<void> {
-    this.log(`Custom search requested: "${query}" with template, tooling: ${useToolingApi}`)
+    if (useSettingsStore.getState().allowCustomSoql === false) return
 
     const signal = this.beginSearch()
     const { sfHost } = useSessionStore.getState()
@@ -575,10 +581,10 @@ class UltraForceWindowManager {
     this.emit('resultClick', result)
 
     const navContext = this.getNavigationContext()
-    const targetUrl = result.url || buildNavigationUrl(result, navContext)
+    const targetUrl = safeDestination(result.url || buildNavigationUrl(result, navContext))
     if (targetUrl) {
       this.trackNavigation(result, targetUrl)
-      window.open(targetUrl, '_blank')
+      openDestination(targetUrl)
     }
     if (useSettingsStore.getState().closeOnNavigate) {
       this.hide()
@@ -588,7 +594,7 @@ class UltraForceWindowManager {
   private handleIdNavigate(id: string): void {
     this.log(`Direct ID navigation: ${id}`)
     const navContext = this.getNavigationContext()
-    const targetUrl = buildIdNavigationUrl(id, navContext)
+    const targetUrl = safeDestination(buildIdNavigationUrl(id, navContext))
     if (targetUrl) {
       useHistoryStore.getState().recordVisit({
         id,
@@ -596,7 +602,7 @@ class UltraForceWindowManager {
         type: 'Record',
         url: targetUrl
       })
-      window.open(targetUrl, '_blank')
+      openDestination(targetUrl)
 
       // Enrich history entry with resolved record name (fire-and-forget)
       if (navContext.sfHost) {
@@ -624,10 +630,10 @@ class UltraForceWindowManager {
     this.emit('actionClick', { result, action })
 
     const navContext = this.getNavigationContext()
-    const targetUrl = buildActionUrl(result, action, navContext)
+    const targetUrl = safeDestination(buildActionUrl(result, action, navContext))
     if (targetUrl) {
       this.trackNavigation({ ...result, name: `${result.name} - ${action}` }, targetUrl)
-      window.open(targetUrl, '_blank')
+      openDestination(targetUrl)
       if (useSettingsStore.getState().closeOnNavigate) {
         this.hide()
       }
@@ -636,11 +642,12 @@ class UltraForceWindowManager {
 
   /** Open a known URL and refresh its existing recent entry when present. */
   private handleDirectNavigate(url: string): void {
+    if (!safeDestination(url)) return
     const historyItem = useHistoryStore.getState().items.find((item) => item.url === url)
     if (historyItem) {
       this.trackNavigation(historyItem, url)
     }
-    window.open(url, '_blank')
+    openDestination(url)
   }
 
   /** Record a navigation event for history tracking. */

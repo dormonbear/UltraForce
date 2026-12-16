@@ -96,3 +96,43 @@ describe('SearchResults', () => {
     expect(rerendered).not.toContain('a3')
   })
 })
+
+it('marks literal terms safely without changing text / 安全高亮字面关键词并保留原文', () => {
+  const name = '客户 C++ <script>'
+  const { container } = render(
+    <SearchResults
+      results={{ ApexClass: [{ ...r('1', name), description: '客户资料' }] }}
+      query={'"客户" | C++'}
+      selectedIndex={0}
+      onResultClick={vi.fn()}
+    />
+  )
+  expect(container.querySelector('.result-name')?.textContent).toBe(name)
+  expect(container.querySelector('script')).toBeNull()
+  expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['客户', 'C++', '客户'])
+})
+
+it('preserves the active row and global positions across virtual groups / 虚拟分组保留选中项与全局位置', () => {
+  const rows = Array.from({ length: 500 }, (_, i) => r('a' + i, 'Row' + i))
+  const click = vi.fn()
+  const { container } = render(
+    <SearchResults results={{ ApexClass: rows, Flow: [r('f', 'Last')] }} selectedIndex={500} onResultClick={click} />
+  )
+  expect(container.querySelectorAll('[role=option]').length).toBeLessThan(30)
+  const active = container.querySelector('#ultraforce-option-500')!
+  expect(active.getAttribute('aria-setsize')).toBe('501')
+  expect(active.getAttribute('aria-posinset')).toBe('501')
+  fireEvent.click(active)
+  expect(click).toHaveBeenCalledWith(expect.objectContaining({ id: 'f' }))
+  fireEvent.click(screen.getByText('Apex classes', { selector: '.group-title' }))
+  expect(container.querySelector('#ultraforce-option-0')?.textContent).toContain('Last')
+})
+
+it('marks initials without changing the name / 高亮首字母且保留完整名称', () => {
+  const name = 'API_WeatherHistory__c'
+  const { container } = render(
+    <SearchResults results={{ ApexClass: [r('x', name)] }} selectedIndex={0} query="awh" onResultClick={vi.fn()} />
+  )
+  expect(container.querySelector('.result-name')).toHaveTextContent(name)
+  expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['A', 'W', 'H'])
+})

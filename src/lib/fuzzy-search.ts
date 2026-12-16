@@ -1,3 +1,5 @@
+import type { SearchRanking } from './search-ranking'
+import { initialPositions } from './search-initials'
 import MiniSearch from 'minisearch'
 import type { SearchResult } from '~types'
 import { logger } from './logger'
@@ -16,10 +18,36 @@ interface IndexedRecord {
 interface SearchIndexEntry {
   miniSearch: MiniSearch<IndexedRecord>
   records: Map<string, IndexedRecord>
+  recent?: Map<string, SearchResult[]>
   lastUpdated: number
 }
 
-const searchIndexes = new Map<string, SearchIndexEntry>()
+// Object browsing should not evict whole metadata types. Limits apply per content script.
+// 浏览对象时不应挤出整类元数据。每个内容脚本独立限制索引数量。
+const metadataIndexes = new Map<string, SearchIndexEntry>()
+const childIndexes = new Map<string, SearchIndexEntry>()
+const MAX_METADATA_INDEXES = 64
+const MAX_CHILD_INDEXES = 32
+const CHILD_TTL_MS = 2 * 60 * 60 * 1000
+
+function indexPool(type: string) {
+  return type.includes(':') ? childIndexes : metadataIndexes
+}
+
+function readIndex(type: string, host: string) {
+  const pool = indexPool(type)
+  const key = host + ':' + type
+  const index = pool.get(key)
+  if (!index) return
+  // Move hits to the end without extending their lifetime. / 命中时移到末尾，保留原过期时间。
+  pool.delete(key)
+  if (pool === childIndexes) {
+    const age = Date.now() - index.lastUpdated
+    if (age < 0 || age >= CHILD_TTL_MS) return
+  }
+  pool.set(key, index)
+  return index
+}
 
 const FIELD_BOOST = {
   name: 2.0,
@@ -32,7 +60,6 @@ const FIELD_BOOST = {
 function createMiniSearchInstance(): MiniSearch<IndexedRecord> {
   return new MiniSearch<IndexedRecord>({
     fields: ['name', 'label', 'apiName', 'searchTerms', 'description'],
-    storeFields: ['name', 'label', 'apiName', 'description', 'searchTerms', 'type', 'originalRecord'],
     searchOptions: {
       boost: FIELD_BOOST,
       fuzzy: 0.2,
@@ -79,8 +106,13 @@ function generateSearchTerms(name: string, label: string, apiName: string): stri
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
       .toLowerCase()
   }
-  addTerm(splitCamelCase(name))
-  addTerm(splitCamelCase(apiName))
+  for (const value of new Set([name, apiName, label])) {
+    if (!value) continue
+    const words = splitCamelCase(value.replace(/__(c|mdt|r)$/i, ''))
+    addTerm(words)
+    const positions = initialPositions(value)
+    if (positions.length >= 2) addTerm(positions.map((i) => value[i]).join(''))
+  }
 
   return terms.join(' ')
 }
@@ -218,19 +250,24 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
   const indexKey = `${sfHost}:${metadataType}`
   const miniSearch = createMiniSearchInstance()
   const recordsMap = new Map<string, IndexedRecord>()
-  const seenIds = new Set<string>()
 
   for (const record of records) {
     const indexed = recordToIndexedRecord(record, metadataType)
-    if (!seenIds.has(indexed.id)) {
-      seenIds.add(indexed.id)
+    if (!recordsMap.has(indexed.id)) {
       recordsMap.set(indexed.id, indexed)
     }
   }
 
   miniSearch.addAll(Array.from(recordsMap.values()))
 
-  searchIndexes.set(indexKey, {
+  const pool = indexPool(metadataType)
+  const capacity = pool === childIndexes ? MAX_CHILD_INDEXES : MAX_METADATA_INDEXES
+  pool.delete(indexKey)
+  if (pool.size >= capacity) {
+    const oldest = pool.keys().next()
+    if (!oldest.done) pool.delete(oldest.value)
+  }
+  pool.set(indexKey, {
     miniSearch,
     records: recordsMap,
     lastUpdated: Date.now()
@@ -241,6 +278,8 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
 
 interface SearchIndexOptions {
   useFuzzy?: boolean
+  limit?: number
+  ranking?: SearchRanking
   hideManagedPackage?: boolean
 }
 
@@ -296,8 +335,7 @@ export function searchIndex(
     typeof useFuzzyOrOptions === 'boolean' ? { useFuzzy: useFuzzyOrOptions } : useFuzzyOrOptions
   const { useFuzzy = true, hideManagedPackage = true } = options
 
-  const indexKey = `${sfHost}:${metadataType}`
-  const index = searchIndexes.get(indexKey)
+  const index = readIndex(metadataType, sfHost)
 
   if (!index) {
     logger.debug('index:missing', { type: metadataType })
@@ -307,71 +345,84 @@ export function searchIndex(
   // Parse query for exact match and filter
   const { searchTerm, filterTerm, isExactMatch } = parseSearchQuery(query)
 
-  // Empty search term returns all records (but still apply filter if present)
-  if (!searchTerm) {
-    let results = Array.from(index.records.values()).map((r) => toSearchResult(r))
-    if (hideManagedPackage) {
-      results = results.filter((r) => !isManagedPackage(r.metadata || {}))
-    }
-    if (filterTerm) {
-      results = results.filter((r) => matchesFilter(r, filterTerm))
+  const limit = options.limit ?? Infinity
+  if (limit <= 0) return []
+  const lower = searchTerm.toLowerCase()
+  const ranking = options.ranking
+  const weights = ranking?.weights.get(index.records.values().next().value?.type ?? metadataType)
+  const context = metadataType === 'CustomObject' ? options.ranking?.objectApiName : undefined
+  const bonus = (row: IndexedRecord) =>
+    (weights?.get(row.id) ?? 0) + (context && row.apiName?.toLowerCase() === context ? 20 : 0)
+  const include = (row: IndexedRecord) => !hideManagedPackage || !isManagedPackage(row.originalRecord)
+  if (!searchTerm || isExactMatch) {
+    const results: SearchResult[] = []
+    for (const row of index.records.values()) {
+      if (!include(row)) continue
+      if (
+        searchTerm &&
+        row.name.toLowerCase() !== lower &&
+        row.apiName?.toLowerCase() !== lower &&
+        row.label?.toLowerCase() !== lower
+      )
+        continue
+      const result = toSearchResult(row)
+      if (filterTerm && !matchesFilter(result, filterTerm)) continue
+      results.push(result)
+      if (results.length >= limit) break
     }
     return results
   }
 
-  let results: SearchResult[]
-
-  if (isExactMatch) {
-    // Exact match: filter records where name matches exactly (case-insensitive)
-    const searchLower = searchTerm.toLowerCase()
-    results = Array.from(index.records.values())
-      .filter((r) => r.name.toLowerCase() === searchLower)
-      .map((r) => toSearchResult(r))
-  } else {
-    // Fuzzy/prefix search
-    const searchResults = index.miniSearch.search(searchTerm, {
-      fuzzy: useFuzzy ? (term) => (term.length <= 3 ? false : 0.2) : false,
-      prefix: true,
-      boost: FIELD_BOOST,
-      combineWith: 'AND'
-    })
-
-    const searchLower = searchTerm.toLowerCase()
-    results = searchResults
-      .map((result) => {
-        const indexed = index.records.get(result.id)
-        if (!indexed) return null
-
-        let adjustedScore = result.score
-        // Boost exact API name match significantly
-        if (indexed.apiName?.toLowerCase() === searchLower) {
-          adjustedScore = result.score + 10000
-        }
-        // Boost exact name/label match
-        else if (indexed.name?.toLowerCase() === searchLower || indexed.label?.toLowerCase() === searchLower) {
-          adjustedScore = result.score + 5000
-        }
-        // Boost prefix match on API name
-        else if (indexed.apiName?.toLowerCase().startsWith(searchLower)) {
-          adjustedScore = result.score + 1000
-        }
-
-        return toSearchResult(indexed, adjustedScore)
-      })
-      .filter((r): r is SearchResult => r !== null)
-      .sort((a, b) => (b.score || 0) - (a.score || 0))
+  // Reuse up to three broad searches per large index. Rebuilding the index drops these results.
+  // 大型索引仅复用三次宽泛搜索的结果，重建索引时同步丢弃。
+  const memoKey =
+    index.records.size >= 5000 && limit <= 100 && query.length <= 128
+      ? JSON.stringify([query, useFuzzy, hideManagedPackage, limit, context, weights && [...weights]])
+      : undefined
+  const cached = memoKey && index.recent?.get(memoKey)
+  if (cached) return cached.map((row) => ({ ...row }))
+  const hits = index.miniSearch.search(searchTerm, {
+    fuzzy: useFuzzy ? (term) => (term.length <= 3 ? false : 0.2) : false,
+    prefix: true,
+    boost: FIELD_BOOST,
+    combineWith: 'AND'
+  })
+  // Retain the first K ordinary hits per tier plus personalized candidates beyond the cutoff.
+  // 每档保留前 K 条普通命中，并额外考虑截断位置之后的个性化候选项。
+  const counts = new Map<number, number>()
+  const ranked: SearchResult[] = []
+  let promoted = false
+  for (const hit of hits) {
+    const row = index.records.get(hit.id)
+    if (!row || !include(row)) continue
+    const api = row.apiName?.toLowerCase()
+    let boost = 0
+    if (api === lower) boost = 10000
+    else if (row.name.toLowerCase() === lower || row.label?.toLowerCase() === lower) boost = 5000
+    else if (api?.startsWith(lower)) boost = 1000
+    const count = counts.get(boost) ?? 0
+    const extra = ranking && boost < 5000 ? bonus(row) : 0
+    if (!extra && count >= limit) continue
+    // Keep relevance below 900 so a local bonus cannot overtake the next tier.
+    // 将相关性分数限制在 900 以下，确保本地加分不会跨越匹配层级。
+    const result = toSearchResult(row, hit.score / (1 + hit.score / 900) + boost + extra)
+    if (filterTerm && !matchesFilter(result, filterTerm)) continue
+    if (extra) promoted = true
+    else counts.set(boost, count + 1)
+    ranked.push(result)
   }
-
-  if (hideManagedPackage) {
-    results = results.filter((r) => !isManagedPackage(r.metadata || {}))
+  if (promoted || counts.size > 1) ranked.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+  const page = ranked.length > limit ? ranked.slice(0, limit) : ranked
+  if (memoKey && hits.length >= 1000) {
+    const recent = (index.recent ??= new Map<string, SearchResult[]>())
+    const oldest = recent.keys().next()
+    if (recent.size >= 3 && !oldest.done) recent.delete(oldest.value)
+    recent.set(
+      memoKey,
+      page.map((row) => ({ ...row }))
+    )
   }
-
-  // Apply post-filter if present
-  if (filterTerm) {
-    results = results.filter((r) => matchesFilter(r, filterTerm))
-  }
-
-  return results
+  return page
 }
 
 function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {
@@ -455,7 +506,7 @@ function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {
 
 export function clearSearchIndex(metadataType: string, sfHost: string): void {
   const indexKey = `${sfHost}:${metadataType}`
-  searchIndexes.delete(indexKey)
+  indexPool(metadataType).delete(indexKey)
   const children: Record<string, string> = {
     CustomObject: 'Field',
     CustomMetadataType: 'CMDTRecord',
@@ -463,16 +514,23 @@ export function clearSearchIndex(metadataType: string, sfHost: string): void {
   }
   const child = children[metadataType]
   if (child) {
-    for (const key of searchIndexes.keys()) {
-      if (key.startsWith(sfHost + ':' + child + ':')) searchIndexes.delete(key)
+    for (const key of childIndexes.keys()) {
+      if (key.startsWith(sfHost + ':' + child + ':')) childIndexes.delete(key)
     }
   }
 }
 
-export function clearAllSearchIndexes(): void {
-  searchIndexes.clear()
+export function clearAllSearchIndexes(host?: string): void {
+  if (host) {
+    for (const pool of [metadataIndexes, childIndexes]) {
+      for (const key of pool.keys()) if (key.startsWith(host + ':')) pool.delete(key)
+    }
+    return
+  }
+  metadataIndexes.clear()
+  childIndexes.clear()
 }
 
 export function hasSearchIndex(metadataType: string, sfHost: string): boolean {
-  return searchIndexes.has(`${sfHost}:${metadataType}`)
+  return readIndex(metadataType, sfHost) !== undefined
 }

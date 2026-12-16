@@ -74,7 +74,7 @@ describe('record-context', () => {
   describe('getCurrentUserId', () => {
     it('should return user ID from anonymous Apex execution', async () => {
       vi.mocked(sfRest).mockResolvedValueOnce({
-        exceptionMessage: 'System.TypeException: 005xx000001234'
+        id: '005xx000001234'
       })
       const result = await getCurrentUserId(TEST_HOST)
       expect(result).toBe('005xx000001234')
@@ -88,7 +88,7 @@ describe('record-context', () => {
 
     it('should cache user ID across calls', async () => {
       vi.mocked(sfRest).mockResolvedValueOnce({
-        exceptionMessage: 'System.TypeException: 005xx000001234'
+        id: '005xx000001234'
       })
       await getCurrentUserId(TEST_HOST)
       const result = await getCurrentUserId(TEST_HOST)
@@ -101,7 +101,7 @@ describe('record-context', () => {
     it('should return profile ID from User query', async () => {
       // First call: getCurrentUserId
       vi.mocked(sfRest).mockResolvedValueOnce({
-        exceptionMessage: 'System.TypeException: 005xx000001234'
+        id: '005xx000001234'
       })
       // Second call: profile query
       vi.mocked(sfRest).mockResolvedValueOnce({
@@ -116,7 +116,7 @@ describe('record-context', () => {
     it('should return boolean preference', async () => {
       // getCurrentUserId
       vi.mocked(sfRest).mockResolvedValueOnce({
-        exceptionMessage: 'System.TypeException: 005xx000001234'
+        id: '005xx000001234'
       })
       // preference query
       vi.mocked(sfRest).mockResolvedValueOnce({

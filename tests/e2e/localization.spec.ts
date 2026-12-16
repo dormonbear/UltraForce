@@ -1,3 +1,4 @@
+import { SettingsPage } from './pages/settings.page'
 import { chromium, expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,22 +31,15 @@ for (const locale of ['en-US', 'zh-CN']) {
           await route.abort()
         }
       })
-      const worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'))
-      await worker.evaluate(async () => {
-        await chrome.storage.local.set({
-          ultraforce_search_settings: {
-            customCommands: {
-              fixture: {
-                key: 'fixture',
-                description: 'Objects & Fields',
-                soql: "SELECT Id FROM Account WHERE Name LIKE '%{query}%'",
-                isBuiltin: false,
-                useToolingApi: false,
-                nameField: 'Name'
-              }
-            }
-          }
-        })
+      await new SettingsPage(context).setCustomCommands({
+        fixture: {
+          key: 'fixture',
+          description: 'Objects & Fields',
+          soql: "SELECT Id FROM Account WHERE Name LIKE '%{query}%'",
+          isBuiltin: false,
+          useToolingApi: false,
+          nameField: 'Name'
+        }
       })
       const page = await context.newPage()
       await page.goto(`${baseUrl}/lightning/page/home`)

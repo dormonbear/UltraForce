@@ -1,5 +1,31 @@
 # Release Notes
 
+## v0.7.0
+
+Release Date: 2026-12-16 / 发布日期：2026-12-16
+
+### Before updating / 更新前须知
+
+UltraForce now separates local data by Salesforce org and user. Older favorites, preferences, history and custom commands without a verified owner stay on the device and are not automatically assigned to your account. If you still have the old version, export your custom commands before updating. Review the file and import it in the intended account after updating.
+
+UltraForce 现在按 Salesforce 组织和用户隔离本地数据。无法确认归属的旧收藏、偏好、历史和自定义命令仍保留在设备上，不会自动分配给当前账号。如果你仍在使用旧版，请先导出自定义命令，更新后检查文件，再在目标账号中导入。
+
+### Search and navigation / 搜索与导航
+
+- Find names by initials, see matching text highlighted and scroll through long lists. Ranking takes your favorites, recent visits and current record into account.
+  可用首字母查找名称，匹配文字会高亮显示，长列表滚动更流畅。排序会参考收藏、近期访问和当前记录。
+- Preview a result or open **Actions** to copy its API name or Salesforce URL when available. Group and reorder favorites.
+  可以预览结果，或打开「操作」复制可用的 API 名称或 Salesforce 链接。收藏支持分组和排序。
+- Choose a system, light or dark theme, save the search scope for each org, and inspect or clear the local metadata cache.
+  主题可跟随系统或选择浅色、深色。可按组织保存搜索范围，查看或清理本地元数据缓存。
+
+### Privacy and permissions / 隐私与权限
+
+- Search history is optional and off by default. When enabled it keeps up to 10 searches locally for 7 days by default. Choose 1, 7 or 30 days in **Settings → Local data**.
+  搜索词历史默认关闭。开启后仅在本机保存最多 10 条，默认保留 7 天。可在「设置 → 本地数据」选择 1、7 或 30 天。
+- The background worker handles Salesforce credentials. UltraForce checks navigation destinations and read-only SOQL templates and no longer requests `tabs` or `activeTab`.
+  Salesforce 凭据由后台服务处理。扩展会校验导航目标和只读 SOQL 模板，不再申请 `tabs` 和 `activeTab` 权限。
+
 ## v0.6.3
 
 Release Date: 2026-12-16 / 发布日期：2026-12-16

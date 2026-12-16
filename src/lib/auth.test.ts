@@ -105,111 +105,18 @@ describe('auth', () => {
       expect(mockFetch).not.toHaveBeenCalled()
     })
 
-    it('makes GET request with Bearer auth', async () => {
-      const json = vi.fn().mockResolvedValue({ ok: true })
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json
-      } as unknown as Response)
-
-      const data = await sfRest('ignored-host', '/path', { api: 'normal' })
-
-      expect(normalizeHostMock).toHaveBeenCalledWith('ORG.example.com')
-      expect(mockFetch).toHaveBeenCalledWith('https://ORG.example.com/path', {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json; charset=UTF-8',
-          Authorization: 'Bearer token-abc'
-        },
-        body: undefined
-      })
-      expect(data).toEqual({ ok: true })
-    })
-
-    it('makes request with X-SFDC-Session for bulk API', async () => {
-      const json = vi.fn().mockResolvedValue({})
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json
-      } as unknown as Response)
-
-      await sfRest('h', '/bulk', { api: 'bulk' })
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://ORG.example.com/bulk',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            'X-SFDC-Session': 'token-abc'
-          })
-        })
-      )
-      const callHeaders = mockFetch.mock.calls[0][1]?.headers as Record<string, string>
-      expect(callHeaders.Authorization).toBeUndefined()
-    })
-
-    it('sends body with Content-Type header', async () => {
-      const json = vi.fn().mockResolvedValue({})
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json
-      } as unknown as Response)
-
-      await sfRest('h', '/create', { method: 'POST', body: { Name: 'Test' } })
-
-      expect(mockFetch).toHaveBeenCalledWith('https://ORG.example.com/create', {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json; charset=UTF-8',
-          Authorization: 'Bearer token-abc',
-          'Content-Type': 'application/json; charset=UTF-8'
-        },
-        body: JSON.stringify({ Name: 'Test' })
-      })
-    })
-
-    it('throws on 401 with session expired message', async () => {
-      const text = vi.fn().mockResolvedValue('Unauthorized')
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 401,
-        text
-      } as unknown as Response)
-
-      await expect(sfRest('h', '/x')).rejects.toThrow('Session expired. Please refresh the page and try again.')
-    })
-
-    it('throws on other error status', async () => {
-      const text = vi.fn().mockResolvedValue('bad request')
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        text
-      } as unknown as Response)
-
-      await expect(sfRest('h', '/x')).rejects.toThrow('API Error 400: bad request')
-    })
-
-    it('does not persist usage data on successful or failed requests', async () => {
-      const json = vi.fn().mockResolvedValue({})
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json
-      } as unknown as Response)
-
-      chrome.storage.local.get.mockClear()
-      chrome.storage.local.set.mockClear()
-      await sfRest('h', '/ok')
-
-      const text = vi.fn().mockResolvedValue('err')
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        text
-      } as unknown as Response)
-
-      await expect(sfRest('h', '/fail')).rejects.toThrow()
-      await Promise.resolve()
-      expect(chrome.storage.local.get).not.toHaveBeenCalled()
+    it('only delegates reads / 仅委托读取请求', async () => {
+      chrome.runtime.sendMessage.mockResolvedValue({ hostname: 'a.my.salesforce.com', key: 'marker' })
+      await expect(sfRest('a', '/', { method: 'POST' })).rejects.toThrow('READ_ONLY')
+      for (const status of [200, 401, 403]) {
+        chrome.runtime.sendMessage
+          .mockResolvedValueOnce({ hostname: 'a.my.salesforce.com', key: 'marker' })
+          .mockResolvedValueOnce({ status, body: '{}' })
+        const request = sfRest('a', '/services/data/v62.0/sobjects/')
+        if (status === 200) expect(await request).toEqual({})
+        else await expect(request).rejects.toThrow(status === 401 ? 'Session expired' : 'API Error')
+      }
+      expect(mockFetch).not.toHaveBeenCalled()
       expect(chrome.storage.local.set).not.toHaveBeenCalled()
     })
   })

@@ -105,7 +105,7 @@ describe('ResultItem', () => {
       id: 'test-001',
       name: 'TestClass',
       type: 'ApexClass',
-      url: '',
+      url: makeResult().url,
       description: 'Service class'
     })
   })

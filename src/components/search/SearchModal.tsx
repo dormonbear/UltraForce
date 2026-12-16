@@ -1,7 +1,13 @@
+import { openDestination } from '~lib/destination'
+import { useResultTools } from './useResultTools'
+import { ResultTools, destination, modifier } from './ResultTools'
+import { useOrgScope } from './useOrgScope'
+import { useModalFocus } from './useModalFocus'
+import { useQueryHistory } from './useQueryHistory'
 import { browserLocale, t } from '~lib/i18n'
 import React, { useState, useEffect, useRef, useMemo, useCallback, useImperativeHandle, type Ref } from 'react'
 import type { SearchResult } from '~types'
-import { isCustomCommand } from '~types'
+import { useSearchDispatch, type SearchCallbacks } from './useSearchDispatch'
 import SearchInput from './SearchInput'
 import SearchBarActions, { SettingsBarTitle, type HomeSection } from './SearchBarActions'
 import SearchResults from './SearchResults'
@@ -20,7 +26,7 @@ import { SEARCH_MODAL_STYLES } from './styles'
 import { getInterFontFaces } from '~lib/font-loader'
 import { isToggleShortcut } from '~lib/keyboard-interceptor'
 import { logger } from '~lib/logger'
-import { parseCommand, getMatchingCommands, mergeCommands } from '~lib/command-parser'
+import { BUILTIN_COMMANDS, parseCommand, getMatchingCommands, mergeCommands } from '~lib/command-parser'
 import { splitCommandChip } from '~lib/command-chip'
 import { getUnsupportedTypes } from '~lib/salesforce-api'
 import { extractSalesforceId, extractAllSalesforceIds } from '~lib/id-utils'
@@ -37,26 +43,12 @@ import type { ObjectAction } from './ResultItem'
 import AnimatedPanel from './motion/AnimatedPanel'
 import { useExitAnimation, type ExitAnimationControl } from './motion/useExitAnimation'
 
-// Bound on refocus attempts per open so a host page that keeps re-focusing itself cannot start a fight.
-const MAX_FOCUS_RECLAIMS = 5
-
 /** id of the results listbox; the combobox input references it via aria-controls. */
 const RESULTS_LISTBOX_ID = 'ultraforce-results-listbox'
 
-interface SearchModalProps {
+interface SearchModalProps extends SearchCallbacks {
   onClose: () => void
   exitControl?: Ref<ExitAnimationControl>
-  onSearchPending?: () => void
-  onCancelSearch?: () => void
-  onSearch: (query: string, selectedTypes: string[], useFuzzy: boolean, hideManagedPkg: boolean) => void
-  onCustomSearch?: (
-    soqlTemplate: string,
-    query: string,
-    useToolingApi: boolean,
-    nameField: string,
-    descriptionFields?: string[]
-  ) => void
-  onSetupSearch?: (query: string) => void
   onResultClick: (result: SearchResult) => void
   onIdNavigate?: (id: string) => void
   onActionClick?: (result: SearchResult, action: ObjectAction) => void
@@ -88,10 +80,12 @@ const SearchModal: React.FC<SearchModalProps> = ({
     shortcutKey,
     closeOnNavigate,
     autoLoadFields,
+    theme,
     navigationMode,
     fuzzySearch,
     hideManagedPackage,
     maxResultsPerType,
+    allowCustomSoql,
     customCommands,
     managedKeys,
     setSelectedTypes,
@@ -102,10 +96,25 @@ const SearchModal: React.FC<SearchModalProps> = ({
   } = useSettingsStore()
 
   // Guard against empty selectedTypes from corrupted storage or stale persist data
-  const selectedTypes = rawSelectedTypes?.length > 0 ? rawSelectedTypes : SETTINGS_DEFAULTS.selectedTypes
+  const fallbackTypes = rawSelectedTypes?.length > 0 ? rawSelectedTypes : SETTINGS_DEFAULTS.selectedTypes
 
   const { sfHost, hasSession } = useSessionStore()
+  const {
+    types: selectedTypes,
+    save: saveScope,
+    ready: scopeReady
+  } = useOrgScope(sfHost, fallbackTypes, setSelectedTypes)
   const { isVisible, searchResults, isLoading, searchError, recordContext } = useSearchStore()
+  const [query, setQuery] = useState('')
+  const history = useQueryHistory(sfHost)
+  const { remember } = history
+  const openResult = useCallback(
+    (result: SearchResult) => {
+      remember(query)
+      onResultClick(result)
+    },
+    [remember, query, onResultClick]
+  )
   const clearResults = useSearchStore((s) => s.clearResults)
 
   const { closing, close, cancel } = useExitAnimation(onClose)
@@ -130,7 +139,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
     }
   }, [persistErrors, clearPersistError])
 
-  const isFavoriteCheck = useCallback((id: string) => favoriteItems.some((i) => i.id === id), [favoriteItems])
+  const isFavoriteCheck = useCallback(
+    (id: string, type: string) => favoriteItems.some((i) => i.id === id && i.type === type),
+    [favoriteItems]
+  )
 
   const handleToggleFavorite = useCallback(
     (item: Omit<import('~stores/favorites-store').FavoriteItem, 'pinnedAt'>) => {
@@ -146,20 +158,6 @@ const SearchModal: React.FC<SearchModalProps> = ({
     [removeHistoryItem]
   )
 
-  const handleHomeNavigate = useCallback(
-    (url: string) => {
-      if (onNavigate) {
-        onNavigate(url)
-      } else {
-        window.open(url, '_blank')
-      }
-      if (closeOnNavigate) {
-        void close()
-      }
-    },
-    [onNavigate, closeOnNavigate, close]
-  )
-
   // Track whether settings store has hydrated from chrome.storage
   const [settingsReady, setSettingsReady] = useState(() => useSettingsStore.persist.hasHydrated())
   useEffect(() => {
@@ -169,82 +167,38 @@ const SearchModal: React.FC<SearchModalProps> = ({
   }, [settingsReady])
 
   // --- Local UI state ---
-  const [query, setQuery] = useState('')
   const [activeSection, setActiveSection] = useState<HomeSection | null>(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [previousResults, setPreviousResults] = useState(searchResults)
   const [showSettings, setShowSettings] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
-  const [_visibleItemCount, setVisibleItemCount] = useState(0)
   const [unsupportedTypes, setUnsupportedTypes] = useState<string[]>([])
   const [showUpdateNotification, setShowUpdateNotification] = useState(false)
   const [updateVersion, setUpdateVersion] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-  const modalRef = useRef<HTMLDivElement>(null)
-  // Element that had focus in the host page before the modal opened; restored on close.
-  // Captured during the first render (lazy useState initializer) because the input's
-  // autoFocus steals focus before effects run.
-  const [previouslyFocused] = useState<Element | null>(() => document.activeElement)
+  const { inputRef, modalRef, pageHasFocus, trapFocus } = useModalFocus(isVisible, showSettings)
 
-  // Restore host-page focus when the modal unmounts/closes.
-  useEffect(() => {
-    return () => {
-      const previous = previouslyFocused as HTMLElement | null
-      if (previous && typeof previous.focus === 'function') {
-        previous.focus()
+  const handleHomeNavigate = useCallback(
+    (url: string, missing?: { type: string; id: string; name: string }) => {
+      // Old pins may have no URL. Search for them without opening a blank tab.
+      // 旧收藏可能没有地址，重新搜索以避免打开空白标签页。
+      if (!url && missing) {
+        const cmd = Object.values(BUILTIN_COMMANDS).find((c) => c.types.includes(missing.type))
+        setActiveSection(null)
+        setQuery((cmd ? ':' + cmd.key + ' ' : '') + (missing.type === 'CustomField' ? missing.id : missing.name))
+        inputRef.current?.focus()
+        return
       }
-    }
-  }, [previouslyFocused])
-
-  useEffect(() => {
-    if (isVisible) {
-      if (showSettings && modalRef.current) {
-        const firstSetting = modalRef.current.querySelector<HTMLElement>(
-          '.settings-content :is(input, select, button):not(:disabled)'
-        )
-        ;(firstSetting ?? modalRef.current).focus()
-      } else if (inputRef.current) {
-        inputRef.current.focus()
-        inputRef.current.select()
+      if (onNavigate) {
+        onNavigate(url)
+      } else {
+        openDestination(url)
       }
-    }
-  }, [isVisible, showSettings])
-
-  // The host page can steal focus after the modal opened (a component mounting late, an
-  // iframe finishing its load). Pull it back unless focus moved to another modal control.
-  useEffect(() => {
-    const input = inputRef.current
-    if (!isVisible || showSettings || !input) return
-    let reclaims = 0
-    const handleFocusOut = (event: FocusEvent) => {
-      const next = event.relatedTarget as Node | null
-      if (next && modalRef.current?.contains(next)) return
-      if (reclaims++ >= MAX_FOCUS_RECLAIMS) return
-      requestAnimationFrame(() => {
-        if (input.isConnected && useSearchStore.getState().isVisible) {
-          input.focus()
-        }
-      })
-    }
-    input.addEventListener('focusout', handleFocusOut)
-    return () => input.removeEventListener('focusout', handleFocusOut)
-  }, [isVisible, showSettings])
-
-  // When the browser UI (omnibox, DevTools) holds focus, focus() cannot bring it back to
-  // the page; the only remedy is a click, so say so in the placeholder until it happens.
-  const [pageHasFocus, setPageHasFocus] = useState(true)
-  useEffect(() => {
-    setPageHasFocus(document.hasFocus())
-    const handleWindowFocus = () => setPageHasFocus(true)
-    window.addEventListener('focus', handleWindowFocus)
-    return () => window.removeEventListener('focus', handleWindowFocus)
-  }, [])
-
-  // Refs to avoid re-triggering useEffect on callback changes
-  const onSearchRef = React.useRef(onSearch)
-  useEffect(() => {
-    onSearchRef.current = onSearch
-  }, [onSearch])
+      if (closeOnNavigate) {
+        void close()
+      }
+    },
+    [onNavigate, closeOnNavigate, close, inputRef]
+  )
 
   // Load unsupported types for current org
   useEffect(() => {
@@ -273,7 +227,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
   }, [isVisible])
 
   // Merge builtin and custom commands
-  const allCommands = useMemo(() => mergeCommands(customCommands), [customCommands])
+  const allCommands = useMemo(
+    () => mergeCommands(allowCustomSoql ? customCommands : {}),
+    [allowCustomSoql, customCommands]
+  )
 
   const commandPanel = useCommandPanel(query, allCommands, unsupportedTypes, handleQueryChange, inputRef)
   const pickerOpen = commandPanel.isOpen
@@ -295,70 +252,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
 
   const showCommandHints = /^:\S*$/.test(query) && matchingCommands.length > 0
 
-  // Clear results when entering a new command
-  const prevCommandKeyRef = useRef<string | null>(null)
-  useEffect(() => {
-    const currentKey = parsedCommand.isCommand ? parsedCommand.commandKey : null
-    if (currentKey !== prevCommandKeyRef.current) {
-      prevCommandKeyRef.current = currentKey
-      if (currentKey !== null) {
-        clearResults()
-      }
-    }
-  }, [parsedCommand.isCommand, parsedCommand.commandKey, clearResults])
-
-  const onCustomSearchRef = React.useRef(onCustomSearch)
-  useEffect(() => {
-    onCustomSearchRef.current = onCustomSearch
-  }, [onCustomSearch])
-
-  const onSetupSearchRef = React.useRef(onSetupSearch)
-  useEffect(() => {
-    onSetupSearchRef.current = onSetupSearch
-  }, [onSetupSearch])
-
-  const lastInputTime = useRef<number | null>(null)
-  useEffect(() => {
-    if (!isVisible || closing || pickerOpen || showSettings) return
-    const searchQuery = parsedCommand.isCommand ? parsedCommand.query : query
-    const command = parsedCommand.isCommand ? parsedCommand.command : null
-    if (command?.key === 'g') {
-      onSearchPending?.()
-      onSetupSearchRef.current?.(searchQuery)
-      return onCancelSearch
-    }
-    if (!searchQuery.trim() || !hasSession) {
-      lastInputTime.current = null
-      return
-    }
-
-    const custom = command && isCustomCommand(command) ? command : null
-    const types = parsedCommand.types || selectedTypes
-    if (!custom && (!settingsReady || !types.length)) return
-
-    // Respond sooner after a pause and batch rapid keystrokes. / 停顿后尽快响应，连续输入时合并查询。
-    const now = performance.now()
-    const delay = lastInputTime.current !== null && now - lastInputTime.current < 180 ? 300 : 180
-    lastInputTime.current = now
-    onSearchPending?.()
-    const timer = setTimeout(() => {
-      if (custom) {
-        onCustomSearchRef.current?.(
-          custom.soql,
-          searchQuery,
-          custom.useToolingApi,
-          custom.nameField,
-          custom.descriptionFields
-        )
-      } else {
-        onSearchRef.current(searchQuery, types, fuzzySearch, hideManagedPackage)
-      }
-    }, delay)
-    return () => {
-      clearTimeout(timer)
-      onCancelSearch?.()
-    }
-  }, [
+  useSearchDispatch({
     isVisible,
     closing,
     pickerOpen,
@@ -369,10 +263,16 @@ const SearchModal: React.FC<SearchModalProps> = ({
     hasSession,
     fuzzySearch,
     hideManagedPackage,
+    maxResultsPerType,
     settingsReady,
+    scopeReady,
     onSearchPending,
-    onCancelSearch
-  ])
+    onCancelSearch,
+    clearResults,
+    onSearch,
+    onCustomSearch,
+    onSetupSearch
+  })
 
   if (previousResults !== searchResults) {
     setPreviousResults(searchResults)
@@ -406,10 +306,6 @@ const SearchModal: React.FC<SearchModalProps> = ({
       return newState
     })
     setSelectedIndex(0)
-  }, [])
-
-  const handleVisibleCountChange = useCallback((count: number) => {
-    setVisibleItemCount(count)
   }, [])
 
   // Record actions available when on a record page
@@ -448,30 +344,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
     setShowUpdateNotification(false)
   }, [])
 
-  /**
-   * Wraps Tab/Shift+Tab between the focusable controls inside the modal so
-   * focus cannot escape into the host page (dialog focus trap).
-   * Works inside the shadow root because event.target is the focused element.
-   */
-  const trapFocus = (event: React.KeyboardEvent, forward: boolean) => {
-    const modal = modalRef.current
-    if (!modal) return
-    const focusables = Array.from(
-      modal.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-    ).filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true' && !el.closest('[inert]'))
-    if (focusables.length === 0) return
-    const focused = event.target === modal ? (modal.getRootNode() as Document | ShadowRoot).activeElement : event.target
-    const currentIndex = focusables.indexOf(focused as HTMLElement)
-    const next = forward
-      ? (focusables[currentIndex + 1] ?? focusables[0])
-      : (focusables[currentIndex - 1] ?? focusables[focusables.length - 1])
-    event.preventDefault()
-    event.stopPropagation()
-    next.focus()
-  }
-
+  const { tool, setTool, arrowSelection, setArrowSelection, closeTool, toolKey } = useResultTools(modalRef, inputRef)
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // When settings panel is open, only handle Escape to close it and Tab to trap focus
     if (showSettings) {
@@ -485,7 +358,21 @@ const SearchModal: React.FC<SearchModalProps> = ({
       return
     }
 
+    const focused =
+      event.target === modalRef.current
+        ? (modalRef.current.getRootNode() as ShadowRoot | Document).activeElement
+        : event.target
+    if (
+      focused instanceof HTMLInputElement &&
+      focused !== inputRef.current &&
+      event.key !== 'Escape' &&
+      event.key !== 'Tab'
+    )
+      return
+    if (event.key === 'Enter' && focused instanceof HTMLElement && focused.closest('button, a')) return
+    if (toolKey(event, focused, !!selected)) return
     if (commandPanel.handleKeyDown(event)) return
+    if (selected && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) setArrowSelection(true)
     if (pickerOpen && event.key === 'Tab') {
       trapFocus(event, !event.shiftKey)
       return
@@ -505,7 +392,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
         if (isInRecordActionsMode) {
           setSelectedRecordActionIndex((prev) => Math.min(prev + 1, recordActions.length - 1))
         } else {
-          setSelectedIndex((prev) => Math.min(prev + 1, visibleResults.length - 1))
+          setSelectedIndex((prev) => Math.max(0, Math.min(prev + 1, visibleResults.length - 1)))
         }
         break
 
@@ -525,17 +412,15 @@ const SearchModal: React.FC<SearchModalProps> = ({
         } else if (extractedId && onIdNavigate) {
           onIdNavigate(extractedId)
         } else if (showListbox && visibleResults[selectedIndex]) {
-          onResultClick(visibleResults[selectedIndex])
+          openResult(visibleResults[selectedIndex])
         }
         break
 
       case 'Tab':
-        if (showListbox && visibleResults[selectedIndex]) {
+        if (!event.shiftKey && focused === inputRef.current && canComplete) {
           event.preventDefault()
-          const completion = getAutocompleteQuery(visibleResults[selectedIndex], parsedCommand)
-          if (completion !== undefined) setQuery(completion)
+          setQuery(completion)
         } else {
-          // No highlighted result: Tab/Shift+Tab cycle the modal's focusable controls
           trapFocus(event, !event.shiftKey)
         }
         break
@@ -551,6 +436,8 @@ const SearchModal: React.FC<SearchModalProps> = ({
   }
 
   function handleQueryChange(value: string) {
+    setArrowSelection(false)
+    setTool(null)
     if (value) setActiveSection(null)
     setQuery(value)
   }
@@ -563,7 +450,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
   }
 
   const handleTypeToggle = (types: string[]) => {
-    setSelectedTypes(types)
+    saveScope(types)
     setSelectedIndex(0)
   }
 
@@ -583,6 +470,26 @@ const SearchModal: React.FC<SearchModalProps> = ({
     query.trim() !== '' &&
     !isCommandEmptyState &&
     hasResults
+  const selected = showListbox ? visibleResults[selectedIndex] : undefined
+  const toolsOpen = !!selected && !!tool
+  const toggleResult = useCallback(
+    (item: Omit<import('~stores/favorites-store').FavoriteItem, 'pinnedAt'>) => {
+      const row = visibleResults.find((r) => r.type === item.type && r.id === item.id)
+      handleToggleFavorite({ ...item, url: item.url || (row ? destination(row) : '') })
+    },
+    [visibleResults, handleToggleFavorite]
+  )
+  const completion = selected ? getAutocompleteQuery(selected, parsedCommand) : undefined
+  const canComplete = completion !== undefined && completion !== query
+  const completionLabel = !canComplete
+    ? undefined
+    : selected?.type === 'CustomObject'
+      ? 'Search fields'
+      : selected?.type === 'Profile'
+        ? 'Profile options'
+        : selected?.metadata?._isTypeDefinition || selected?.metadata?._isSettingDefinition
+          ? 'Search records'
+          : 'Autocomplete'
   const activeDescendantId = showListbox && visibleResults[selectedIndex] ? `ultraforce-option-${selectedIndex}` : null
   // Keep live announcements free of query text. / 实时播报不包含查询文本。
   const liveStatusText = showListbox
@@ -610,7 +517,11 @@ const SearchModal: React.FC<SearchModalProps> = ({
         <div
           className="ultraforce-search-modal"
           data-ultraforce-modal
-          data-escape-dismisses-panel={showSettings || pickerOpen || undefined}
+          data-theme={theme}
+          data-escape-dismisses-panel={showSettings || pickerOpen || toolsOpen || undefined}
+          data-tools={toolsOpen ? tool : undefined}
+          data-selected-result={selected ? 'true' : undefined}
+          data-arrow-selection={arrowSelection || undefined}
           data-ui-mode={hasText ? 'results' : 'idle'}
           ref={modalRef}
           tabIndex={-1}
@@ -633,15 +544,22 @@ const SearchModal: React.FC<SearchModalProps> = ({
                   scopeFilter={pickerOpen ? commandPanel.filter : undefined}
                   onQueryChange={pickerOpen ? commandPanel.changeFilter : handleQueryChange}
                   onKeyDown={(e) => {
-                    if (['Escape', 'ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(e.key)) {
+                    if (
+                      toolsOpen ||
+                      e.key === ' ' ||
+                      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') ||
+                      ['Escape', 'ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(e.key)
+                    ) {
                       handleKeyDown(e)
                     }
                   }}
                   sfHost={sfHost}
                   pageHasFocus={pageHasFocus}
-                  expanded={pickerOpen || showListbox}
+                  expanded={!toolsOpen && (pickerOpen || showListbox)}
                   controlsId={pickerOpen ? COMMAND_LISTBOX_ID : RESULTS_LISTBOX_ID}
-                  activeDescendantId={pickerOpen ? getCommandOptionId(commandPanel.selectedKey) : activeDescendantId}
+                  activeDescendantId={
+                    toolsOpen ? null : pickerOpen ? getCommandOptionId(commandPanel.selectedKey) : activeDescendantId
+                  }
                 />
               )}
               <SearchBarActions
@@ -661,6 +579,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
             >
               {showSettings ? (
                 <SettingsPanel
+                  history={history}
                   showHeader={false}
                   onClose={() => setShowSettings(false)}
                   selectedTypes={selectedTypes}
@@ -683,6 +602,44 @@ const SearchModal: React.FC<SearchModalProps> = ({
                   sfHost={sfHost}
                   customCommands={customCommands}
                   onCustomCommandsChange={setCustomCommands}
+                />
+              ) : toolsOpen && selected ? (
+                <ResultTools
+                  row={selected}
+                  preview={tool === 'preview'}
+                  onPreview={() => setTool('preview')}
+                  onBack={closeTool}
+                  pinned={isFavoriteCheck(selected.id, selected.type)}
+                  onOpen={() => {
+                    closeTool()
+                    openResult(selected)
+                  }}
+                  onComplete={
+                    selected.type === 'CustomObject' && completion
+                      ? () => {
+                          closeTool()
+                          handleQueryChange(completion)
+                        }
+                      : undefined
+                  }
+                  onAction={
+                    onActionClick
+                      ? (row, action) => {
+                          closeTool()
+                          onActionClick(row, action)
+                        }
+                      : undefined
+                  }
+                  onPin={() => {
+                    toggleResult({
+                      id: selected.id,
+                      name: selected.name,
+                      type: selected.type,
+                      url: destination(selected),
+                      description: selected.description
+                    })
+                    closeTool()
+                  }}
                 />
               ) : pickerOpen ? (
                 <CommandPanel
@@ -712,6 +669,23 @@ const SearchModal: React.FC<SearchModalProps> = ({
                             objectApiName={recordContext.objectApiName}
                             selectedIndex={selectedRecordActionIndex}
                           />
+                        )}
+                        {!activeSection && !!history.items?.length && (
+                          <div className="query-history" role="group" aria-label={t('Recent searches')}>
+                            <span>{t('Recent searches')}</span>
+                            {history.items.map((text) => (
+                              <button
+                                key={text}
+                                title={text}
+                                onClick={() => {
+                                  handleQueryChange(text)
+                                  inputRef.current?.focus()
+                                }}
+                              >
+                                {text}
+                              </button>
+                            ))}
+                          </div>
                         )}
                         <HomeScreen
                           onNavigate={handleHomeNavigate}
@@ -772,13 +746,13 @@ const SearchModal: React.FC<SearchModalProps> = ({
                     ) : (
                       <SearchResults
                         results={limitedSearchResults}
+                        query={remainder}
                         selectedIndex={selectedIndex}
-                        onResultClick={onResultClick}
+                        onResultClick={openResult}
                         onActionClick={onActionClick}
-                        onVisibleCountChange={handleVisibleCountChange}
                         collapsedGroups={collapsedGroups}
                         onToggleCollapse={handleToggleCollapse}
-                        onToggleFavorite={handleToggleFavorite}
+                        onToggleFavorite={toggleResult}
                         isFavorite={isFavoriteCheck}
                         listboxId={RESULTS_LISTBOX_ID}
                       />
@@ -789,6 +763,20 @@ const SearchModal: React.FC<SearchModalProps> = ({
                     liveStatusText={liveStatusText}
                     canOpenScopes={commandPanel.canOpen}
                     resultsMode={hasText}
+                    canOpenResult={!!selected || !!(extractedId && onIdNavigate)}
+                    completionLabel={completionLabel}
+                    tools={
+                      selected ? (
+                        <>
+                          <button onClick={() => setTool('preview')}>
+                            {t('Preview')} {arrowSelection && <kbd>{t('Space')}</kbd>}
+                          </button>
+                          <button onClick={() => setTool('actions')}>
+                            {t('Actions')} <kbd>{modifier} K</kbd>
+                          </button>
+                        </>
+                      ) : undefined
+                    }
                   />
                 </>
               )}

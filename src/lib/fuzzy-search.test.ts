@@ -391,3 +391,70 @@ describe('toSearchResult formatting', () => {
     expect(results[0].description).toBeUndefined()
   })
 })
+
+describe('search ranking / 搜索排名', () => {
+  it.each([
+    ['WS', 'WeatherService'],
+    ['WetherHistoryService', 'WeatherHistoryService'],
+    ['weather history', 'WeatherHistoryService'],
+    ['Weather', 'Weather'],
+    ['WHS', 'WeatherHistoryService']
+  ])('places %s in the top three / 目标结果进入前三', (query, expected) => {
+    buildSearchIndex(
+      'ApexClass',
+      makeApexRecords(['WeatherHelper', 'Weather', 'WeatherReport', 'WeatherService', 'WeatherHistoryService']),
+      SF_HOST
+    )
+    expect(searchIndex(query, 'ApexClass', SF_HOST, { limit: 3 }).map((r) => r.name)).toContain(expected)
+  })
+
+  it('matches quoted API names and ranks exact APIs first / 支持引号匹配 API 名并优先显示精确匹配', () => {
+    buildSearchIndex(
+      'CustomObject',
+      makeCustomObjectRecords([
+        { label: 'Account__c', apiName: 'Other__c' },
+        { label: '客户', apiName: 'Account__c' }
+      ]),
+      SF_HOST
+    )
+    expect(searchIndex('"Account__c"', 'CustomObject', SF_HOST).map((r) => r.name)).toContain('客户')
+    expect(searchIndex('Account__c', 'CustomObject', SF_HOST, { limit: 1 }).map((r) => r.name)).toEqual(['客户'])
+  })
+
+  it('limits after filtering with stable ties / 先过滤再截取且同分顺序稳定', () => {
+    const rows = makeApexRecords(Array.from({ length: 700 }, (_, i) => 'WeatherService' + i))
+    buildSearchIndex(
+      'ApexClass',
+      rows.map((row, i) => ({ ...row, NamespacePrefix: i % 4 === 0 ? 'pkg' : null })),
+      SF_HOST
+    )
+    for (const query of ['Weather', 'Weather | 1', '', 'WeatherService111']) {
+      const all = searchIndex(query, 'ApexClass', SF_HOST)
+      expect(searchIndex(query, 'ApexClass', SF_HOST, { limit: 50 })).toEqual(all.slice(0, 50))
+    }
+  })
+})
+
+describe('index retention / 索引保留策略', () => {
+  beforeEach(clearAllSearchIndexes)
+  afterEach(clearAllSearchIndexes)
+
+  it('keeps frequently used child indexes without evicting metadata / 保留常用子索引且不挤出元数据', () => {
+    buildSearchIndex('ApexClass', makeApexRecords(['Handler']), SF_HOST)
+    const field = (n: number) => 'Field:Account' + n
+    for (let i = 0; i < 32; i++) buildSearchIndex(field(i), [{ QualifiedApiName: 'Name' }], SF_HOST)
+    expect(searchIndex('', field(0), SF_HOST)).toHaveLength(1)
+    buildSearchIndex('CMDTRecord:Example__mdt', [], SF_HOST)
+    expect(hasSearchIndex(field(0), SF_HOST)).toBe(true)
+    expect(hasSearchIndex(field(1), SF_HOST)).toBe(false)
+    expect(hasSearchIndex('ApexClass', SF_HOST)).toBe(true)
+  })
+
+  it('bounds top-level indexes across organizations / 限制不同组织的顶层索引总数', () => {
+    for (let i = 0; i < 64; i++) buildSearchIndex('ApexClass', [], String(i))
+    buildSearchIndex('ApexClass', [], '0')
+    buildSearchIndex('ApexClass', [], '64')
+    expect(hasSearchIndex('ApexClass', '0')).toBe(true)
+    expect(hasSearchIndex('ApexClass', '1')).toBe(false)
+  })
+})

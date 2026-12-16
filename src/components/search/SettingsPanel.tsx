@@ -1,18 +1,17 @@
+import { CustomCommandSettings } from './CustomCommandSettings'
+import { CacheSettings } from './CacheSettings'
 import { t } from '~lib/i18n'
 import React, { useState, useEffect, useMemo } from 'react'
 import type { CustomCommand, NavigationMode } from '~types'
 import type { SettingsState } from '~stores/settings-store'
-import {
-  BUILTIN_COMMANDS,
-  isKeyUnique,
-  validateCommandKey,
-  mergeCommands,
-  filterCommandsBySupported
-} from '~lib/command-parser'
-import { getUnsupportedTypes, clearMetadataCache, warmupMetadataCache } from '~lib/salesforce-api'
+import { BUILTIN_COMMANDS, filterCommandsBySupported } from '~lib/command-parser'
+import { getUnsupportedTypes } from '~lib/salesforce-api'
 import { logger } from '~lib/logger'
 
+import { Appearance, HistoryPreferences, type QueryHistory } from './SearchPreferences'
+
 interface SettingsPanelProps {
+  history?: QueryHistory
   showHeader?: boolean
   onClose: () => void
   selectedTypes: string[]
@@ -71,16 +70,8 @@ const getAppVersion = () => {
 const PRIVACY_URL = 'https://github.com/dormonbear/UltraForce/blob/main/PRIVACY.md'
 const DOCS_URL = 'https://ultraforce.dormon.net/'
 
-interface CommandFormState {
-  key: string
-  description: string
-  soql: string
-  useToolingApi: boolean
-  nameField: string
-  descriptionFields: string
-}
-
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  history,
   showHeader = true,
   onClose,
   selectedTypes,
@@ -105,10 +96,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onCustomCommandsChange
 }) => {
   const displayName = sfHost ? sfHost.split('.')[0] : null
-  const [editingKey, setEditingKey] = useState<string | null>(null)
-  const [isAddingNew, setIsAddingNew] = useState(false)
   const [unsupportedTypes, setUnsupportedTypes] = useState<string[]>([])
-  const [isRebuilding, setIsRebuilding] = useState(false)
+  const [section, setSection] = useState(0)
 
   useEffect(() => {
     if (sfHost) {
@@ -122,18 +111,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     return filterCommandsBySupported(BUILTIN_COMMANDS, unsupportedTypes)
   }, [unsupportedTypes])
 
-  const [formState, setFormState] = useState<CommandFormState>({
-    key: '',
-    description: '',
-    soql: '',
-    useToolingApi: false,
-    nameField: 'Name',
-    descriptionFields: ''
-  })
-  const [formError, setFormError] = useState<string | null>(null)
-
-  const allCommands = mergeCommands(customCommands)
-
   const isManaged = (key: keyof SettingsState) => managedKeys.includes(key)
 
   const renderManagedNote = (key: keyof SettingsState) =>
@@ -145,278 +122,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         {t(MANAGED_NOTE)}
       </p>
     ) : null
-
-  const handleEditCommand = (cmd: CustomCommand) => {
-    setEditingKey(cmd.key)
-    setIsAddingNew(false)
-    setFormState({
-      key: cmd.key,
-      description: cmd.description,
-      soql: cmd.soql,
-      useToolingApi: cmd.useToolingApi,
-      nameField: cmd.nameField || 'Name',
-      descriptionFields: cmd.descriptionFields?.join(', ') || ''
-    })
-    setFormError(null)
-  }
-
-  const handleSaveCommand = () => {
-    const keyValidation = validateCommandKey(formState.key)
-    if (!keyValidation.valid) {
-      setFormError(t(keyValidation.error || 'Invalid command'))
-      return
-    }
-
-    if (!isKeyUnique(formState.key, allCommands, editingKey || undefined)) {
-      setFormError(t('This command is already in use'))
-      return
-    }
-
-    if (!formState.description.trim()) {
-      setFormError(t('Description is required'))
-      return
-    }
-
-    if (!formState.soql.trim()) {
-      setFormError(t('SOQL query is required'))
-      return
-    }
-
-    if (!formState.soql.toLowerCase().includes('{query}')) {
-      setFormError(t('SOQL must contain {query} placeholder'))
-      return
-    }
-
-    if (!formState.nameField.trim()) {
-      setFormError(t('Name field is required'))
-      return
-    }
-
-    const newCommands = { ...customCommands }
-
-    if (editingKey && editingKey !== formState.key.toLowerCase()) {
-      delete newCommands[editingKey]
-    }
-
-    const key = formState.key.toLowerCase()
-    const descFields = formState.descriptionFields
-      .split(',')
-      .map((f) => f.trim())
-      .filter((f) => f)
-    newCommands[key] = {
-      key,
-      description: formState.description,
-      soql: formState.soql,
-      useToolingApi: formState.useToolingApi,
-      isBuiltin: false,
-      nameField: formState.nameField.trim(),
-      descriptionFields: descFields.length > 0 ? descFields : undefined
-    }
-
-    onCustomCommandsChange(newCommands)
-    resetForm()
-  }
-
-  const handleDeleteCommand = (key: string) => {
-    if (!confirm(t('Delete command ":{key}"?', { key }))) {
-      return
-    }
-    const newCommands = { ...customCommands }
-    delete newCommands[key]
-    onCustomCommandsChange(newCommands)
-  }
-
-  const resetForm = () => {
-    setEditingKey(null)
-    setIsAddingNew(false)
-    setFormState({
-      key: '',
-      description: '',
-      soql: '',
-      useToolingApi: false,
-      nameField: 'Name',
-      descriptionFields: ''
-    })
-    setFormError(null)
-  }
-
-  const handleExportCommands = () => {
-    if (Object.keys(customCommands).length === 0) {
-      return
-    }
-    // Export without isBuiltin and key properties (key is the object key)
-    const exportData: Record<string, Omit<CustomCommand, 'isBuiltin' | 'key'>> = {}
-    for (const [cmdKey, cmd] of Object.entries(customCommands)) {
-      exportData[cmdKey] = {
-        description: cmd.description,
-        soql: cmd.soql,
-        useToolingApi: cmd.useToolingApi,
-        nameField: cmd.nameField,
-        ...(cmd.descriptionFields && cmd.descriptionFields.length > 0
-          ? { descriptionFields: cmd.descriptionFields }
-          : {})
-      }
-    }
-    const dataStr = JSON.stringify(exportData, null, 2)
-    const blob = new Blob([dataStr], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `ultraforce-commands-${new Date().toISOString().split('T')[0]}.json`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }
-
-  const handleImportCommands = () => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = '.json'
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0]
-      if (!file) return
-      try {
-        const text = await file.text()
-        const imported = JSON.parse(text) as Record<string, Partial<CustomCommand>>
-        // Validate structure (key comes from object key, not cmd.key)
-        const validCommands: Record<string, CustomCommand> = {}
-        for (const [key, cmd] of Object.entries(imported)) {
-          if (cmd && typeof cmd === 'object' && cmd.soql && cmd.nameField) {
-            validCommands[key] = {
-              key,
-              description: cmd.description || '',
-              soql: cmd.soql,
-              useToolingApi: cmd.useToolingApi || false,
-              isBuiltin: false,
-              nameField: cmd.nameField,
-              descriptionFields: cmd.descriptionFields
-            }
-          }
-        }
-        if (Object.keys(validCommands).length === 0) {
-          alert(t('No valid commands found in file'))
-          return
-        }
-        const merged = { ...customCommands, ...validCommands }
-        onCustomCommandsChange(merged)
-        alert(t('Imported {count} command(s)', { count: Object.keys(validCommands).length }))
-      } catch {
-        alert(t('Failed to parse file. Please ensure it is a valid JSON file.'))
-      }
-    }
-    input.click()
-  }
-
-  const startAddNew = () => {
-    setIsAddingNew(true)
-    setEditingKey(null)
-    setFormState({
-      key: '',
-      description: '',
-      soql: "SELECT Id, Name FROM MyObject__c WHERE Name LIKE '%{query}%' ORDER BY Name LIMIT 50",
-      useToolingApi: false,
-      nameField: 'Name',
-      descriptionFields: ''
-    })
-    setFormError(null)
-  }
-
-  const handleRebuildCache = async () => {
-    if (!sfHost) return
-    setIsRebuilding(true)
-    try {
-      await clearMetadataCache()
-      await warmupMetadataCache(sfHost)
-      const refreshed = await getUnsupportedTypes(sfHost)
-      setUnsupportedTypes(refreshed)
-    } finally {
-      setIsRebuilding(false)
-    }
-  }
-
-  const renderCommandForm = () => (
-    <div className="command-edit-form">
-      <div className="command-form-row">
-        <label className="command-form-label">{t('Command')}</label>
-        <input
-          type="text"
-          value={formState.key}
-          onChange={(e) => setFormState({ ...formState, key: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
-          placeholder={t('e.g. log')}
-          className="command-input"
-          maxLength={10}
-        />
-      </div>
-      <div className="command-form-row">
-        <label className="command-form-label">{t('Description')}</label>
-        <input
-          type="text"
-          value={formState.description}
-          onChange={(e) => setFormState({ ...formState, description: e.target.value })}
-          placeholder={t('e.g. My Logs')}
-          className="command-input"
-        />
-      </div>
-      <div className="command-form-row">
-        <label className="command-form-label">{t('SOQL Query')}</label>
-        <textarea
-          value={formState.soql}
-          onChange={(e) => setFormState({ ...formState, soql: e.target.value })}
-          placeholder="SELECT Id, Name FROM ... WHERE Name LIKE '%{query}%'"
-          className="command-textarea"
-          rows={3}
-        />
-        <span className="command-form-hint">
-          {t('Use')} {'{query}'} {t('as search placeholder')}
-        </span>
-      </div>
-      <div className="command-form-row-inline">
-        <div className="command-form-row">
-          <label className="command-form-label">{t('Name Field')}</label>
-          <input
-            type="text"
-            value={formState.nameField}
-            onChange={(e) => setFormState({ ...formState, nameField: e.target.value })}
-            placeholder="Name"
-            className="command-input"
-          />
-        </div>
-        <div className="command-form-row">
-          <label className="command-form-label">{t('Description Fields')}</label>
-          <input
-            type="text"
-            value={formState.descriptionFields}
-            onChange={(e) => setFormState({ ...formState, descriptionFields: e.target.value })}
-            placeholder="Field1, Field2"
-            className="command-input"
-          />
-        </div>
-      </div>
-      <span className="command-form-hint">
-        {t('Supports relationship fields (e.g., Owner.Name). Multiple fields separated by comma.')}
-      </span>
-      <div className="command-form-row">
-        <label className="command-toggle-option">
-          <input
-            type="checkbox"
-            checked={formState.useToolingApi}
-            onChange={(e) => setFormState({ ...formState, useToolingApi: e.target.checked })}
-          />
-          <span>{t('Use Tooling API')}</span>
-        </label>
-      </div>
-      {formError && <div className="command-form-error">{formError}</div>}
-      <div className="command-edit-actions">
-        <button className="cmd-btn cmd-btn-save" onClick={handleSaveCommand}>
-          {t('Save')}
-        </button>
-        <button className="cmd-btn cmd-btn-cancel" onClick={resetForm}>
-          {t('Cancel')}
-        </button>
-      </div>
-    </div>
-  )
 
   return (
     <div data-ultraforce-settings>
@@ -431,10 +136,42 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
       )}
 
-      <div className="settings-content">
-        <div className="setting-section">
+      <nav className="settings-jumps" aria-label={t('Jump to settings')}>
+        {['Appearance', 'Search preferences', 'Commands', 'Local data'].map((label, i) => (
+          <button
+            key={label}
+            aria-current={section === i ? 'location' : undefined}
+            onClick={(event) => {
+              setSection(i)
+              const target = event.currentTarget
+                .closest('[data-ultraforce-settings]')
+                ?.querySelectorAll<HTMLElement>('[data-section]')[i]
+              target?.focus({ preventScroll: true })
+              target?.scrollIntoView({ block: 'start' })
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </nav>
+      <div
+        className="settings-content"
+        onScroll={(event) => {
+          const el = event.currentTarget
+          const top = el.getBoundingClientRect().top + 30
+          const targets = [...el.querySelectorAll('[data-section]')]
+          const active = targets.filter((node) => node.getBoundingClientRect().top <= top).length - 1
+          setSection(el.scrollHeight - el.scrollTop - el.clientHeight < 2 ? targets.length - 1 : Math.max(0, active))
+        }}
+      >
+        <div data-section tabIndex={-1}>
+          <Appearance />
+        </div>
+        <div className="setting-section" data-section tabIndex={-1}>
           <h3 className="section-title">{t('Search Types')}</h3>
-          <p className="section-desc">{t('Select metadata types to include in search.')}</p>
+          <p className="section-desc">
+            {t('Select metadata types to include in search.')} {sfHost && t('Saved for this org only.')}
+          </p>
           <div className="type-grid">
             {METADATA_TYPES.map((type) => {
               const types = type.value.split(',')
@@ -463,7 +200,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             )}{' '}
             <strong>Ctrl/Cmd + B</strong>).
             <br />
-            <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)' }}>
+            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
               {t('Customize at chrome://extensions/shortcuts')}
             </span>
           </p>
@@ -503,7 +240,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </select>
             </div>
           </div>
-          <p className="section-hint" style={{ marginTop: '8px', fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>
+          <p className="section-hint" style={{ marginTop: '8px', fontSize: '11px', color: 'var(--muted)' }}>
             {t(
               'This shortcut may not work on some pages (e.g. Visualforce, iframes). Use the global shortcut for reliable access.'
             )}
@@ -592,7 +329,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
 
         <div className="setting-section">
-          <h3 className="section-title">{t('Built-in Commands')}</h3>
+          <h3 data-section tabIndex={-1} className="section-title">
+            {t('Built-in Commands')}
+          </h3>
           <p className="section-desc">{t('Type : followed by a command to filter search.')}</p>
           <div className="commands-list">
             {Object.values(supportedBuiltinCommands).map((cmd) => (
@@ -609,110 +348,23 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </div>
         </div>
 
-        <div className="setting-section">
-          <h3 className="section-title">{t('Custom Commands')}</h3>
-          <p className="section-desc">{t('Create your own commands with custom SOQL queries.')}</p>
-          <div className="commands-list">
-            {Object.values(customCommands).map((cmd) => (
-              <div key={cmd.key} className="command-row">
-                {editingKey === cmd.key ? (
-                  renderCommandForm()
-                ) : (
-                  <>
-                    <span className="command-key">:{cmd.key}</span>
-                    <div className="command-info">
-                      <span className="command-desc">{cmd.description}</span>
-                      <span className="command-api-tag">{cmd.useToolingApi ? 'Tooling' : 'REST'}</span>
-                    </div>
-                    <div className="command-actions">
-                      <button className="cmd-icon-btn" onClick={() => handleEditCommand(cmd)} title={t('Edit')}>
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      </button>
-                      <button
-                        className="cmd-icon-btn cmd-icon-btn-danger"
-                        onClick={() => handleDeleteCommand(cmd.key)}
-                        title={t('Delete')}
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </svg>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-
-            {isAddingNew && <div className="command-row">{renderCommandForm()}</div>}
-
-            {Object.keys(customCommands).length === 0 && !isAddingNew && (
-              <div className="commands-empty">{t('No custom commands yet')}</div>
-            )}
-          </div>
-          {!isAddingNew && !editingKey && (
-            <div className="commands-footer">
-              <button className="cmd-btn cmd-btn-add" onClick={startAddNew}>
-                {t('+ Add Command')}
-              </button>
-              <div className="commands-footer-right">
-                <button
-                  className="cmd-btn cmd-btn-secondary"
-                  onClick={handleImportCommands}
-                  title={t('Import commands from JSON file')}
-                >
-                  {t('Import')}
-                </button>
-                <button
-                  className="cmd-btn cmd-btn-secondary"
-                  onClick={handleExportCommands}
-                  disabled={Object.keys(customCommands).length === 0}
-                  title={t('Export commands to JSON file')}
-                >
-                  {t('Export')}
-                </button>
+        <CustomCommandSettings customCommands={customCommands} onCustomCommandsChange={onCustomCommandsChange} />
+        <div data-section tabIndex={-1}>
+          {sfHost && history && <HistoryPreferences history={history} />}
+          {sfHost && (
+            <div className="setting-section">
+              <h3 className="section-title">{t('Organization')}</h3>
+              <div className="shortcut-config">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ color: 'inherit', fontWeight: 500 }}>{displayName}</div>
+                  <div style={{ color: 'var(--muted)', fontSize: '11px' }}>{sfHost}</div>
+                </div>
               </div>
             </div>
           )}
+
+          <CacheSettings key={sfHost} host={sfHost} onTypes={setUnsupportedTypes} />
         </div>
-
-        {sfHost && (
-          <div className="setting-section">
-            <h3 className="section-title">{t('Organization')}</h3>
-            <div className="shortcut-config">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div style={{ color: '#fff', fontWeight: 500 }}>{displayName}</div>
-                <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '11px' }}>{sfHost}</div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="setting-section">
-          <h3 className="section-title">{t('Cache')}</h3>
-          <p className="section-desc">{t('Rebuild metadata cache for current org.')}</p>
-          <button className="cmd-btn cmd-btn-secondary" onClick={handleRebuildCache} disabled={isRebuilding || !sfHost}>
-            {isRebuilding ? t('Rebuilding...') : t('Rebuild Cache')}
-          </button>
-        </div>
-
         <div className="settings-meta">
           <span className="meta-item">UltraForce v{getAppVersion()}</span>
           <a className="meta-link" href={DOCS_URL} target="_blank" rel="noreferrer">

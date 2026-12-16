@@ -1,9 +1,12 @@
+import { fingerprint } from '~lib/worker-read'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('~lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
 vi.mock('~lib/storage-service', () => ({
+  storageGet: vi.fn().mockResolvedValue(null),
+  queryHistoryKey: (host: string) => 'ultraforce_queries__' + host,
   storageSet: vi.fn().mockResolvedValue(undefined),
   storageRemove: vi.fn().mockResolvedValue(undefined),
   STORAGE_KEYS: { LEGACY_SETTINGS: 'settings' }
@@ -47,6 +50,20 @@ describe('background message handlers', () => {
     chrome.cookies.getAll.mockResolvedValue([])
   })
 
+  it('binds history changes to the sender org / 搜索历史操作限定在发送方组织', async () => {
+    chrome.cookies.get.mockResolvedValue({
+      domain: 'myorg.my.salesforce.com',
+      value: 'fixture',
+      name: 'sid'
+    } as chrome.cookies.Cookie)
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error())
+    const marker = await fingerprint('myorg.my.salesforce.com', 'fixture')
+    const request = { marker, message: 'queryHistory', host: 'myorg.my.salesforce.com', operation: 'enable' }
+    expect(await invoke(request, { url: 'https://example.org' })).toBe(false)
+    expect(await invoke({ ...request, host: 'example.org' })).toBe(false)
+    expect(await invoke(request)).toBe(true)
+    expect(storageSet).toHaveBeenCalledWith('uf2_' + marker + '_ultraforce_queries__myorg.my.salesforce.com', [])
+  })
   it('ping responds with success', async () => {
     const res = await invoke({ action: 'ping' })
     expect(res).toEqual({ success: true, message: 'Background script is running' })
@@ -64,7 +81,7 @@ describe('background message handlers', () => {
       name: 'sid'
     } as chrome.cookies.Cookie)
     const res = await invoke({ message: 'getSession', sfHost: 'myorg.my.salesforce.com' })
-    expect(res).toEqual({ key: 'SID_VALUE', hostname: 'myorg.my.salesforce.com' })
+    expect(res).toEqual({ key: expect.stringMatching(/^[a-f0-9]{64}$/), hostname: 'myorg.my.salesforce.com' })
     expect(chrome.cookies.get).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'https://myorg.my.salesforce.com', name: 'sid' })
     )
@@ -111,7 +128,7 @@ describe('background message handlers', () => {
       { message: 'getSession', sfHost: 'org.sfcrmapps.cn' },
       { url: 'https://org.sfcrmapps.cn/' }
     )
-    expect(res).toEqual({ key: 'CN_SID', hostname: 'org.sfcrmproducts.cn' })
+    expect(res).toEqual({ key: expect.stringMatching(/^[a-f0-9]{64}$/), hostname: 'org.sfcrmproducts.cn' })
   })
 
   it('getSfHost rejects an unrelated mcas.ms payload', async () => {
@@ -270,4 +287,44 @@ describe('installation and diagnostic cleanup / 安装与诊断数据清理', ()
     })
     expect(chrome.storage.local.get).not.toHaveBeenCalled()
   })
+})
+
+it('binds reads and storage to a live session / 读取和存储绑定有效会话', async () => {
+  const host = 'myorg.my.salesforce.com'
+  const cookie = { name: 'sid', domain: host, value: 'private-cookie' } as chrome.cookies.Cookie
+  const path = '/services/data/v62.0/sobjects/'
+  const read = { message: 'sfRead', id: 'id', path, sfHost: host, key: await fingerprint(host, cookie.value) }
+  chrome.cookies.get.mockResolvedValue(null)
+  expect(await invoke(read)).toBeNull()
+  chrome.cookies.get.mockResolvedValue(cookie)
+  expect(await invoke({ ...read, key: 'stale' })).toBeNull()
+  expect(await invoke({ ...read, sfHost: 'other.my.salesforce.com' })).toBeNull()
+  expect(await invoke({ message: 'privateStorage', marker: 'stale' })).toBe(false)
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response('{"id":"005000000000001AAA"}'))
+  expect(await invoke(read)).toMatchObject({ status: 200 })
+  expect(fetch).toHaveBeenCalledWith(
+    'https://' + host + path,
+    expect.objectContaining({ redirect: 'error', credentials: 'omit', cache: 'no-store' })
+  )
+  expect(await invoke({ message: 'cancelRead', id: 'id' })).toBe(true)
+  const running = invoke(read)
+  await invoke({ message: 'cancelRead', id: 'id' })
+  await running
+  const identity = await invoke({ message: 'privateSession' })
+  expect(identity.marker).toBe(read.key)
+  expect(identity.owner).toBe(await fingerprint(host, '005000000000001AAA'))
+  expect(await invoke({ message: 'privateStorage', marker: read.key, operation: 'scan' })).toEqual({})
+  fetch.mockRejectedValueOnce(new Error())
+  expect(await invoke(read)).toBe(false)
+  for (const area of ['local', 'managed']) {
+    chrome.storage.onChanged.callListeners(
+      { ['uf2_' + identity.owner + '_private']: { newValue: 1 }, other: {} },
+      area as 'local'
+    )
+  }
+  chrome.cookies.onChanged.callListeners({ removed: true, cookie, cause: 'explicit' })
+  chrome.cookies.onChanged.callListeners({ removed: false, cookie, cause: 'explicit' })
+  fetch.mockRestore()
 })
