@@ -18,6 +18,7 @@ interface IndexedRecord {
 interface SearchIndexEntry {
   miniSearch: MiniSearch<IndexedRecord>
   records: Map<string, IndexedRecord>
+  recent?: Map<string, SearchResult[]>
   lastUpdated: number
 }
 
@@ -348,9 +349,10 @@ export function searchIndex(
   if (limit <= 0) return []
   const lower = searchTerm.toLowerCase()
   const ranking = options.ranking
+  const weights = ranking?.weights.get(index.records.values().next().value?.type ?? metadataType)
   const context = metadataType === 'CustomObject' ? options.ranking?.objectApiName : undefined
   const bonus = (row: IndexedRecord) =>
-    (ranking?.weights.get(row.type)?.get(row.id) ?? 0) + (context && row.apiName?.toLowerCase() === context ? 20 : 0)
+    (weights?.get(row.id) ?? 0) + (context && row.apiName?.toLowerCase() === context ? 20 : 0)
   const include = (row: IndexedRecord) => !hideManagedPackage || !isManagedPackage(row.originalRecord)
   if (!searchTerm || isExactMatch) {
     const results: SearchResult[] = []
@@ -371,6 +373,14 @@ export function searchIndex(
     return results
   }
 
+  // Reuse up to three broad searches per large index. Rebuilding the index drops these results.
+  // 大型索引仅复用三次宽泛搜索的结果，重建索引时同步丢弃。
+  const memoKey =
+    index.records.size >= 5000 && limit <= 100 && query.length <= 128
+      ? JSON.stringify([query, useFuzzy, hideManagedPackage, limit, context, weights && [...weights]])
+      : undefined
+  const cached = memoKey && index.recent?.get(memoKey)
+  if (cached) return cached.map((row) => ({ ...row }))
   const hits = index.miniSearch.search(searchTerm, {
     fuzzy: useFuzzy ? (term) => (term.length <= 3 ? false : 0.2) : false,
     prefix: true,
@@ -402,7 +412,17 @@ export function searchIndex(
     ranked.push(result)
   }
   if (promoted || counts.size > 1) ranked.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-  return ranked.length > limit ? ranked.slice(0, limit) : ranked
+  const page = ranked.length > limit ? ranked.slice(0, limit) : ranked
+  if (memoKey && hits.length >= 1000) {
+    const recent = (index.recent ??= new Map<string, SearchResult[]>())
+    const oldest = recent.keys().next()
+    if (recent.size >= 3 && !oldest.done) recent.delete(oldest.value)
+    recent.set(
+      memoKey,
+      page.map((row) => ({ ...row }))
+    )
+  }
+  return page
 }
 
 function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {
@@ -500,7 +520,13 @@ export function clearSearchIndex(metadataType: string, sfHost: string): void {
   }
 }
 
-export function clearAllSearchIndexes(): void {
+export function clearAllSearchIndexes(host?: string): void {
+  if (host) {
+    for (const pool of [metadataIndexes, childIndexes]) {
+      for (const key of pool.keys()) if (key.startsWith(host + ':')) pool.delete(key)
+    }
+    return
+  }
   metadataIndexes.clear()
   childIndexes.clear()
 }

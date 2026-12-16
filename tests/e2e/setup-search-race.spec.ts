@@ -446,3 +446,150 @@ test('personalizes scoped results and replays local searches / 范围内排序�
   await button('Close settings').click()
   await expect(page.locator('.query-history')).toHaveCount(0)
 })
+
+test('previews objects, manages groups and maintains org settings / 对象预览、收藏分组与组织设置', async ({
+  extensionPage: page,
+  extensionContext
+}) => {
+  const input = page.locator('[data-ultraforce-input]')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const shortcut = process.platform === 'darwin' ? 'Meta' : 'Control'
+  const records = ['Account', 'AccountTeam'].map((QualifiedApiName, i) => ({
+    QualifiedApiName,
+    Label: 'Account ' + i,
+    DurableId: '01I00000000000' + i
+  }))
+  await page.route(apiPattern, async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!q.includes('FROM EntityDefinition')) return route.fallback()
+    await route.fulfill({ json: { done: true, records } })
+  })
+  await input.fill('Acc')
+  const rows = page.locator('[data-ultraforce-result-item]')
+  await expect(rows).toHaveCount(2)
+  await input.press('ArrowDown')
+  await expect(rows.last()).toHaveAttribute('aria-selected', 'true')
+  const api = await rows.last().locator('.result-description').innerText()
+  await input.press('Space')
+  await expect(page.locator('.result-preview')).toContainText(api)
+  await input.press('Escape')
+  await input.press(shortcut + '+k')
+  await expect(page.locator('.tool-list')).toBeVisible()
+  await expect(button('Page Layouts')).toBeVisible()
+  await input.press('ArrowDown')
+  await expect(page.locator('.tool-list button').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(input).toBeFocused()
+  await rows.first().getByTitle('Pin to favorites').click()
+  await rows.last().getByTitle('Pin to favorites').click()
+  await input.fill('')
+  await button('Favorites').click()
+  await button('Set group').first().click()
+  await page.getByLabel('Group name').fill('Dev')
+  await button('Save').click()
+  await expect(page.locator('.collections h3')).toHaveCount(2)
+  const dev = page.locator('.collections section').filter({ hasText: 'Dev' })
+  await page
+    .locator('.collections section')
+    .filter({ hasText: 'Ungrouped' })
+    .locator('.home-item')
+    .dragTo(dev.locator('h3'))
+  await expect(dev.locator('.home-item')).toHaveCount(2)
+  await button('Settings').click()
+  const flows = page.getByLabel('Flows', { exact: true })
+  await flows.check()
+  await button('Local data').click()
+  await button('Cache details').click()
+  await expect(page.locator('.cache-stats')).toContainText('KiB')
+  await button('Refresh').first().click()
+  await expect(button('Clear org cache')).toBeEnabled()
+  await button('Clear org cache').click()
+  await expect(page.locator('.cache-stats')).toContainText('0.0 KiB')
+  await page.reload()
+  await waitForContentScript(extensionContext, page)
+  await page.keyboard.press(shortcut + '+b')
+  await button('Settings').click()
+  await expect(flows).toBeChecked()
+  await button('Close settings').click()
+  await button('Favorites').click()
+  await expect(dev.locator('.home-item')).toHaveCount(2)
+  const opened = extensionContext.waitForEvent('page')
+  await dev.locator('.home-item-name').first().click()
+  await expect(await opened).toHaveURL(/lightning\/o\/Account(?:Team)?\/list/)
+})
+
+test('merges simultaneous searches and honors disabling in another tab / 合并并发搜索且遵守其他标签页的关闭操作', async ({
+  extensionPage,
+  extensionContext
+}) => {
+  const toggle = extensionPage.getByLabel('Remember searches for this org on this device')
+  const settings = extensionPage.getByRole('button', { name: 'Settings', exact: true })
+  await settings.click()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await extensionPage.getByRole('button', { name: 'Close settings' }).click()
+  const second = await extensionContext.newPage()
+  await second.goto(baseUrl + '/lightning/page/other')
+  await waitForContentScript(extensionContext, second)
+  await second.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+  const pages = [extensionPage, second]
+  const inputs = pages.map((p) => p.locator('[data-ultraforce-input]'))
+  await Promise.all(
+    pages.map(async (p, i) => {
+      await p.route(apiPattern, async (route) =>
+        route.fulfill({ json: { done: true, records: [{ Id: 'p1', Name: 'WarmupProfile' }] } })
+      )
+      await inputs[i].fill(i ? ':p Warmup' : ':p Warm')
+      await expect(p.locator('.result-name').first()).toHaveText('WarmupProfile')
+    })
+  )
+  await Promise.all(inputs.map((input) => input.press('Enter')))
+  const worker = extensionContext.serviceWorkers()[0]
+  const read = () =>
+    worker.evaluate(async () => {
+      const key = 'ultraforce_queries__race.my.salesforce.com'
+      return (await chrome.storage.local.get(key))[key]
+    })
+  await expect.poll(read).toHaveLength(2)
+  await expect(extensionPage.locator('[data-ultraforce-modal]')).toHaveCount(0)
+  await extensionPage.bringToFront()
+  await extensionPage.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+  await settings.click()
+  await toggle.click()
+  await expect.poll(read).toBeNull()
+  await second.bringToFront()
+  await second.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+  await expect(inputs[1]).toBeVisible()
+  await expect(second.locator('.query-history')).toHaveCount(0)
+})
+
+test('recovers old pins and distinguishes identical ids / 恢复旧收藏并区分相同标识的不同类型', async ({
+  extensionContext,
+  extensionPage: page
+}) => {
+  const key = 'ultraforce_favorites__race.my.salesforce.com'
+  await extensionContext.serviceWorkers()[0].evaluate(async (key) => {
+    await chrome.storage.local.set({
+      [key]: { items: [{ name: 'Legacy', type: 'ApexClass', url: '', id: 'shared', pinnedAt: Date.now() }] }
+    })
+  }, key)
+  await page.route(apiPattern, async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!q.includes('FROM Profile ORDER BY')) return route.fallback()
+    await route.fulfill({ json: { done: true, records: [{ Id: 'shared', Name: 'Second' }] } })
+  })
+  await page.reload()
+  await waitForContentScript(extensionContext, page)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+  await page.locator('.home-item-name').filter({ hasText: 'Legacy' }).click()
+  const input = page.locator('[data-ultraforce-input]')
+  await expect(input).toHaveValue('Legacy')
+  await input.fill('')
+  await input.press('Backspace')
+  await input.fill(':p Second')
+  await page.getByTitle('Pin to favorites').click()
+  await input.fill('')
+  await input.press('Backspace')
+  await page.getByRole('button', { name: 'Favorites', exact: true }).click()
+  await expect(page.locator('.collections .home-item-name')).toHaveText(['Second', 'Legacy'])
+})

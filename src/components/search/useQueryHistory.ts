@@ -1,18 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
-import { queryHistoryKey, storageGet, storageSet, onStorageChanged, offStorageChanged } from '~lib/storage-service'
+import { queryHistoryKey, storageGet, onStorageChanged, offStorageChanged } from '~lib/storage-service'
 import { clearPersistError, reportPersistError } from '~stores/persist-error-store'
 
-const limit = 10
-function eligible(text: string) {
-  return !!text && text.length <= 120 && !/https?:\/\/|[\r\n]|\b[a-z0-9]{15}(?:[a-z0-9]{3})?\b/i.test(text)
-}
-
-// Only an array indicates explicit consent for this org. / 仅数组表示已为该组织开启记录。
-function read(value: unknown): string[] | null {
-  return Array.isArray(value)
-    ? value.filter((item) => typeof item === 'string' && eligible(item)).slice(0, limit)
-    : null
-}
+import { eligible, readQueries } from '~lib/query-history'
 
 export function useQueryHistory(host: string | null) {
   const key = host ? queryHistoryKey(host) : ''
@@ -24,12 +14,12 @@ export function useQueryHistory(host: string | null) {
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
       if (changes[key]) {
         current = false
-        setSnapshot({ key, items: read(changes[key].newValue) })
+        setSnapshot({ key, items: readQueries(changes[key].newValue) })
       }
     }
     onStorageChanged(changed)
     void storageGet(key).then((value) => {
-      if (current) setSnapshot({ key, items: read(value) })
+      if (current) setSnapshot({ key, items: readQueries(value) })
     })
     return () => {
       current = false
@@ -38,22 +28,28 @@ export function useQueryHistory(host: string | null) {
   }, [key])
 
   const save = useCallback(
-    async (next: string[] | null) => {
+    async (next: string[] | null | string) => {
       if (!key || items === undefined) return
       try {
-        await storageSet(key, next)
+        const ok = await chrome.runtime.sendMessage({
+          message: 'queryHistory',
+          host,
+          operation: typeof next === 'string' ? 'append' : next === null ? 'disable' : items ? 'clear' : 'enable',
+          text: typeof next === 'string' ? next : undefined
+        })
+        if (!ok) throw new Error('history-write')
         clearPersistError('queries')
       } catch {
         reportPersistError('queries', 'Could not update local search history.')
       }
     },
-    [key, items]
+    [key, items, host]
   )
   const remember = useCallback(
     (query: string) => {
       const text = query.trim()
       if (!items || !eligible(text)) return
-      void save([text, ...items.filter((item) => item.toLowerCase() !== text.toLowerCase())].slice(0, limit))
+      void save(text)
     },
     [items, save]
   )

@@ -77,7 +77,16 @@ export async function needsPermissionCheck(host: string, sessionKey?: string): P
   return false
 }
 
-export async function clearUnsupportedTypesCache(): Promise<void> {
+export async function clearUnsupportedTypesCache(host?: string): Promise<void> {
+  if (host) {
+    const state = await storageGet<UnsupportedTypesState>(STORAGE_KEYS.UNSUPPORTED_TYPES)
+    cache = null
+    if (state?.[host]) {
+      delete state[host]
+      await saveState(state)
+    }
+    return
+  }
   cache = null
   await storageRemove(STORAGE_KEYS.UNSUPPORTED_TYPES)
 }

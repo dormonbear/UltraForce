@@ -24,7 +24,8 @@ export function rankingForHost(host: string, objectApiName?: string | null): Sea
   const history = useHistoryStore.persist
   const favorites = useFavoritesStore.persist
   if (history.hasHydrated() && history.getOptions().name === historyKey(host)) {
-    const now = Date.now()
+    // Minute granularity keeps the ranking stable during a typing session. / 分钟级时间粒度保证连续输入期间排序稳定。
+    const now = Math.floor(Date.now() / 60000) * 60000
     for (const item of useHistoryStore.getState().items) {
       const visits = calculateFrecency(item, now)
       add(item.type, item.id, Math.min(12, 3 * Math.log2(1 + visits)))

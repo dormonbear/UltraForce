@@ -205,7 +205,7 @@ export async function fetchFieldsForObject(objectApiName: string, sfHost: string
   const host = normalizeHost(sfHost)
   const start = Date.now()
   const escapedName = escapeSoqlLiteral(objectApiName)
-  const query = `SELECT Id, DurableId, QualifiedApiName, Label, DataType, EntityDefinition.QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '${escapedName}' ORDER BY QualifiedApiName ASC`
+  const query = `SELECT Id, DurableId, QualifiedApiName, Label, DataType, Length, IsNillable, EntityDefinition.QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '${escapedName}' ORDER BY QualifiedApiName ASC`
   const queryPath = `/services/data/v${API_VERSION}/tooling/query?q=${encodeURIComponent(query)}`
 
   try {

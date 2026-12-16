@@ -127,6 +127,38 @@ describe('SearchModal', () => {
     }
   })
 
+  it('searches for old pins without a saved URL / 没有跳转地址的旧收藏回退到搜索', () => {
+    useFavoritesStore.getState().addFavorite({ id: 'a', name: 'Legacy', type: 'ApexClass', url: '' })
+    renderModal()
+    fireEvent.click(screen.getByText('Legacy'))
+    expect(screen.getByRole('combobox')).toHaveValue('Legacy')
+  })
+
+  it('opens actions, previews the selected object and restores focus / 快捷操作、预览并恢复焦点', async () => {
+    useSearchStore.setState({
+      searchResults: {
+        CustomObject: [
+          { id: 'object', type: 'CustomObject', name: 'Account', metadata: { QualifiedApiName: 'Account' } }
+        ]
+      }
+    })
+    const { container } = renderModal()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'acc' } })
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
+    expect(screen.getByRole('region', { name: 'Quick actions' })).toBeVisible()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(container.querySelector('.tool-list button')).toHaveFocus()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveFocus()
+    fireEvent.click(screen.getByText('Preview'))
+    expect(screen.getByText('Object kind')).toBeVisible()
+    fireEvent.click(screen.getByText('Back'))
+    fireEvent.click(screen.getByText('Actions'))
+    fireEvent.click(screen.getByText('Search fields'))
+    expect(input).toHaveValue('Account.')
+  })
+
   describe('error logging', () => {
     it('logs a warning when getUnsupportedTypes rejects', async () => {
       vi.mocked(getUnsupportedTypes).mockRejectedValueOnce(new Error('boom'))

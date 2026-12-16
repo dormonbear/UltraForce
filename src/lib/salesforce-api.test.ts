@@ -631,7 +631,7 @@ describe('salesforce-api', () => {
   })
 
   describe('refreshMetadataCache', () => {
-    it('should delete old cache and rebuild with fresh data', async () => {
+    it('replaces the cache only after fetching data / 获取新数据后再替换缓存', async () => {
       mockSfRest.mockResolvedValue({
         totalSize: apexClassFixtures.length,
         done: true,
@@ -640,7 +640,7 @@ describe('salesforce-api', () => {
 
       await refreshMetadataCache('ApexClass', TEST_HOST)
 
-      expect(mockCache.delete).toHaveBeenCalled()
+      expect(mockCache.delete).not.toHaveBeenCalled()
       expect(mockClearSearchIndex).toHaveBeenCalledWith('ApexClass', TEST_HOST)
       expect(mockCache.set).toHaveBeenCalled()
       expect(mockBuildSearchIndex).toHaveBeenCalled()

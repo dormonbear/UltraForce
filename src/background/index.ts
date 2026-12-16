@@ -1,6 +1,7 @@
 /** Cookie authentication and extension keyboard actions. */
 import { STORAGE_KEYS, storageSet, storageRemove } from '~lib/storage-service'
 import { logger } from '~lib/logger'
+import { updateQueries } from './query-history'
 import { reinjectContentScripts } from './reinject'
 import { resolveDocumentSession, salesforceDocumentUrl, sessionTargetHost } from './session-resolution'
 
@@ -61,6 +62,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         logger.error('Session resolution failed')
         sendResponse(null)
       })
+    return true
+  }
+  if (request?.message === 'queryHistory') {
+    const document = trustedDocument(sender)
+    if (!document || !sessionTargetHost(request.host)) {
+      sendResponse(false)
+      return false
+    }
+    void updateQueries(document, (sender.tab as { cookieStoreId?: string } | undefined)?.cookieStoreId, request).then(
+      sendResponse
+    )
     return true
   }
   if (request?.action === 'ping') {
