@@ -55,9 +55,9 @@ pnpm dev
 | `pnpm format:check` | `oxfmt --check src` | Check source formatting / 检查源码格式 |
 | `pnpm type-check` | `tsc --noEmit` | Check TypeScript types / 检查 TypeScript 类型 |
 
-The search benchmark generates 10k, 50k and 100k Apex classes locally. Three concurrent cold loads must share one mocked request. Each size reports build time and p50/p95 for 30 warm lookups. A separate prefix query matches the whole dataset and returns the top 50. CI requires p95 below 1 second and zero extra API or storage reads. Timings exclude Salesforce network latency and UI rendering.
+The search benchmark generates 10k, 50k and 100k Apex classes locally. Three concurrent cold loads must share one mocked request. Each size reports build time and p50/p95 for 30 warm lookups. A separate prefix query matches the whole dataset and returns the top 50. CI requires p95 below 1 second and zero extra API or storage reads. Timings exclude Salesforce network latency and UI rendering. A separate test visits 1,000 objects with 100 fields each and checks that only the 32 most recent field indexes remain in memory.
 
-搜索基准在本地生成 1 万、5 万和 10 万条 Apex 类记录。三个并发冷加载必须共享一次模拟请求。每档报告建索引耗时及 30 次热查询的 p50 和 p95。另测一次命中全部记录的前缀查询，返回前 50 条。CI 要求 p95 低于 1 秒，且不额外调用 API 或读取存储。计时不含 Salesforce 网络延迟和界面渲染。
+搜索基准在本地生成 1 万、5 万和 10 万条 Apex 类记录。三个并发冷加载必须共享一次模拟请求。每档报告建索引耗时及 30 次热查询的 p50 和 p95。另测一次命中全部记录的前缀查询，返回前 50 条。CI 要求 p95 低于 1 秒，且不额外调用 API 或读取存储。计时不含 Salesforce 网络延迟和界面渲染。另有测试依次访问 1,000 个各含 100 个字段的对象，检查内存中是否只保留最近使用的 32 个字段索引。
 
 ## Code Style
 

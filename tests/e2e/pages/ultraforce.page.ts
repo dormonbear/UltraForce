@@ -8,7 +8,7 @@ export class UltraForcePage {
   ) {}
 
   async openModal() {
-    await this.page.keyboard.press('Meta+b')
+    await this.page.keyboard.press('ControlOrMeta+b')
     // The modal is usable only once its input is mounted; typing earlier would
     // be swallowed by the page (the keyboard shield intercepts it). Waiting on
     // the element is the real condition - a fixed sleep would let an open
@@ -23,7 +23,7 @@ export class UltraForcePage {
 
   async clearInput() {
     const input = this.page.locator('[data-ultraforce-input]')
-    await this.page.keyboard.press('Meta+a')
+    await this.page.keyboard.press('ControlOrMeta+a')
     await this.page.keyboard.press('Backspace')
     if (await input.getAttribute('data-command-prefix')) await input.press('Backspace')
     await this.page.waitForTimeout(200)

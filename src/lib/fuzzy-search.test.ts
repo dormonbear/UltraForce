@@ -434,3 +434,27 @@ describe('search ranking / 搜索排名', () => {
     }
   })
 })
+
+describe('index retention / 索引保留策略', () => {
+  beforeEach(clearAllSearchIndexes)
+  afterEach(clearAllSearchIndexes)
+
+  it('keeps frequently used child indexes without evicting metadata / 保留常用子索引且不挤出元数据', () => {
+    buildSearchIndex('ApexClass', makeApexRecords(['Handler']), SF_HOST)
+    const field = (n: number) => 'Field:Account' + n
+    for (let i = 0; i < 32; i++) buildSearchIndex(field(i), [{ QualifiedApiName: 'Name' }], SF_HOST)
+    expect(searchIndex('', field(0), SF_HOST)).toHaveLength(1)
+    buildSearchIndex('CMDTRecord:Example__mdt', [], SF_HOST)
+    expect(hasSearchIndex(field(0), SF_HOST)).toBe(true)
+    expect(hasSearchIndex(field(1), SF_HOST)).toBe(false)
+    expect(hasSearchIndex('ApexClass', SF_HOST)).toBe(true)
+  })
+
+  it('bounds top-level indexes across organizations / 限制不同组织的顶层索引总数', () => {
+    for (let i = 0; i < 64; i++) buildSearchIndex('ApexClass', [], String(i))
+    buildSearchIndex('ApexClass', [], '0')
+    buildSearchIndex('ApexClass', [], '64')
+    expect(hasSearchIndex('ApexClass', '0')).toBe(true)
+    expect(hasSearchIndex('ApexClass', '1')).toBe(false)
+  })
+})

@@ -75,6 +75,17 @@ export async function storageRemove(keys: string | string[]): Promise<void> {
   }
 }
 
+// A missing measurement must not bypass quota cleanup. / 无法测量时仍需执行容量检查。
+export async function storageBytesInUse(): Promise<number | null> {
+  try {
+    const bytes = await chrome.storage.local.getBytesInUse(null)
+    return Number.isFinite(bytes) && bytes >= 0 ? bytes : null
+  } catch (error) {
+    logger.warn('storage:bytes failed', { error })
+    return null
+  }
+}
+
 /** Reads all entries from chrome.storage.local (for cache scans). */
 export async function storageGetAll(): Promise<Record<string, unknown>> {
   try {

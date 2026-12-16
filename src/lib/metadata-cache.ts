@@ -5,6 +5,7 @@ import {
   storageGet,
   storageSet,
   storageRemove,
+  storageBytesInUse,
   storageGetAll
 } from './storage-service'
 
@@ -38,6 +39,10 @@ interface CacheItem {
 
 function getCacheKey(orgId: string, metadataType: string): string {
   return buildCacheKey(orgId, metadataType)
+}
+
+function entryBytes(key: string, value: unknown): number {
+  return new Blob([key, JSON.stringify(value)]).size
 }
 
 export class MetadataCache {
@@ -150,7 +155,7 @@ export class MetadataCache {
     const current = () => epoch === this.epoch && this.localWrites.get(key) === writeId
     try {
       // Keep oversized results in memory without evicting other entries. / 超大结果仅保留在内存中，避免挤出其他缓存。
-      if (new Blob([JSON.stringify(item)]).size > CACHE_CONFIG.MAX_CACHE_SIZE) {
+      if (entryBytes(key, item) > CACHE_CONFIG.MAX_CACHE_SIZE) {
         this.timestamps.set(key, item.timestamp)
         return
       }
@@ -178,8 +183,7 @@ export class MetadataCache {
     try {
       const stats = await this.getStats()
       // Remove oldest 50% of entries
-      const sortedEntries = stats.entries.sort((a, b) => b.age - a.age)
-      const entriesToRemove = sortedEntries.slice(0, Math.ceil(sortedEntries.length / 2))
+      const entriesToRemove = stats.entries.slice(0, Math.ceil(stats.entries.length / 2))
 
       for (const entry of entriesToRemove) {
         await storageRemove(entry.key)
@@ -242,7 +246,7 @@ export class MetadataCache {
             metadataType: cacheItem.metadataType,
             itemCount: cacheItem.data.length,
             age: Date.now() - cacheItem.timestamp,
-            size: JSON.stringify(value).length
+            size: entryBytes(key, value)
           }
         })
 
@@ -276,13 +280,15 @@ export class MetadataCache {
 
   private async cleanupIfNeeded(writtenKey: string): Promise<void> {
     try {
+      // Total usage is an upper bound for metadata. / 全部存储用量是元数据用量的上界。
+      const bytes = await storageBytesInUse()
+      if (bytes !== null && bytes <= CACHE_CONFIG.MAX_CACHE_SIZE) return
       const stats = await this.getStats()
       if (stats.totalSize <= CACHE_CONFIG.MAX_CACHE_SIZE) return
 
-      const sortedEntries = stats.entries.sort((a, b) => b.age - a.age)
       let currentSize = stats.totalSize
 
-      for (const entry of sortedEntries) {
+      for (const entry of stats.entries) {
         if (currentSize <= CACHE_CONFIG.MAX_CACHE_SIZE * 0.8) break
         if (entry.key === writtenKey) continue
         await storageRemove(entry.key)

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { sfRest } from '~lib/auth'
-import { clearAllSearchIndexes, searchIndex } from '~lib/fuzzy-search'
+import { buildSearchIndex, clearAllSearchIndexes, hasSearchIndex, searchIndex } from '~lib/fuzzy-search'
 import { ensureMetadataIndex } from '~lib/metadata-fetcher'
 
 vi.mock('~lib/auth', () => ({ API_VERSION: '62.0', sfRest: vi.fn() }))
@@ -45,5 +45,27 @@ it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据�
   expect(metrics.warmRequests).toBe(0)
   expect(metrics.p95Ms).toBeLessThan(1000)
   rest.mockReset()
+  clearAllSearchIndexes()
+})
+
+it('bounds retained indexes during prolonged browsing / 长时间浏览时限制驻留索引数量', () => {
+  clearAllSearchIndexes()
+  const host = 'retention.my.salesforce.com'
+  const keys = Array.from({ length: 1000 }, (_, i) => 'Field:Object' + i)
+  const rows = Array.from({ length: 100 }, (_, i) => ({ QualifiedApiName: 'Field' + i, Label: 'Field ' + i }))
+  const start = performance.now()
+  for (const key of keys) {
+    buildSearchIndex(key, rows, host)
+    expect(searchIndex('Field99', key, host, { limit: 1 })[0]?.name).toBe('Field 99')
+  }
+  const retained = keys.filter((key) => hasSearchIndex(key, host))
+  process.stdout.write(
+    JSON.stringify({
+      objects: keys.length,
+      retained: retained.length,
+      elapsedMs: Math.round(performance.now() - start)
+    }) + '\n'
+  )
+  expect(retained).toEqual(keys.slice(-32))
   clearAllSearchIndexes()
 })
