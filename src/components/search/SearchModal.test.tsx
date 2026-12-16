@@ -212,18 +212,24 @@ describe('SearchModal', () => {
   })
 
   describe('focus reclaim', () => {
-    it('pulls focus back when the host page steals it after open', async () => {
+    it.each([false, true])('respects focus at the next frame / 下一帧按实际焦点恢复输入框 (%s)', async (moveInside) => {
       renderModal()
       const input = screen.getByRole('combobox')
+      const settings = screen.getByRole('button', { name: 'Settings' })
       expect(document.activeElement).toBe(input)
-
       const stealer = document.createElement('input')
       document.body.appendChild(stealer)
-      stealer.focus()
-      expect(document.activeElement).toBe(stealer)
-
-      await waitFor(() => expect(document.activeElement).toBe(input))
-      document.body.removeChild(stealer)
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+      try {
+        stealer.focus()
+        expect(document.activeElement).toBe(stealer)
+        if (moveInside) settings.focus()
+        await act(async () => vi.advanceTimersToNextFrame())
+        expect(document.activeElement).toBe(moveInside ? settings : input)
+      } finally {
+        vi.useRealTimers()
+        stealer.remove()
+      }
     })
 
     it('does not fight focus that moves to another control inside the modal', async () => {
@@ -443,7 +449,7 @@ describe('SearchModal', () => {
       await userEvent.type(input, 'Weather')
 
       await waitFor(() => {
-        expect(screen.getByText('WeatherService')).toBeInTheDocument()
+        expect(screen.getByRole('option')).toHaveTextContent('WeatherService')
       })
     })
 
@@ -461,10 +467,10 @@ describe('SearchModal', () => {
       await userEvent.type(input, 'Weather')
 
       await waitFor(() => {
-        expect(screen.getByText('WeatherService')).toBeInTheDocument()
+        expect(screen.getByRole('option')).toHaveTextContent('WeatherService')
       })
 
-      await userEvent.click(screen.getByText('WeatherService'))
+      await userEvent.click(screen.getByRole('option').querySelector('mark')!)
 
       expect(props.onResultClick).toHaveBeenCalledWith(expect.objectContaining({ id: '001', name: 'WeatherService' }))
     })
