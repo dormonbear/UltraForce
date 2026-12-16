@@ -2,6 +2,7 @@ import { t } from '~lib/i18n'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SearchResult } from '~types'
 import type { FavoriteItem } from '~stores/favorites-store'
+import { highlightMatches } from './result-matches'
 import TypeBadge from './TypeBadge'
 import { getMetadataTypeLabel } from './metadata-type-label'
 
@@ -17,6 +18,9 @@ interface ResultItemProps {
   /** Unique id for aria-activedescendant references from the combobox input. */
   optionId?: string
   entranceIndex?: number
+  pattern?: RegExp | null
+  position?: number
+  total?: number
 }
 
 const ActionButton: React.FC<{
@@ -37,7 +41,10 @@ const ResultItem: React.FC<ResultItemProps> = ({
   isFavorite,
   onToggleFavorite,
   optionId,
-  entranceIndex
+  entranceIndex,
+  pattern,
+  position,
+  total
 }) => {
   const itemRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
@@ -91,6 +98,9 @@ const ResultItem: React.FC<ResultItemProps> = ({
     return t('{count}y ago', { count: Math.floor(diffDays / 365) })
   }
 
+  const localized = ['ProfileSubMenu', 'ProfileSetupLink', 'SetupShortcut'].includes(result.type)
+  const name = localized ? t(result.name) : result.name
+  const description = localized && result.description ? t(result.description) : result.description
   const lastModifiedBy = result.metadata?.LastModifiedBy?.Name
   const lastModifiedDate = result.metadata?.LastModifiedDate
   const showModified = isApex && lastModifiedDate
@@ -107,18 +117,18 @@ const ResultItem: React.FC<ResultItemProps> = ({
       data-selected={isSelected}
       role="option"
       aria-selected={isSelected}
+      aria-posinset={position}
+      aria-setsize={total}
       onClick={onClick}
     >
       <TypeBadge type={result.type} />
       <div className="result-info">
-        <div className="result-name">
-          {['ProfileSubMenu', 'ProfileSetupLink', 'SetupShortcut'].includes(result.type) ? t(result.name) : result.name}
+        <div className="result-name" title={name}>
+          {highlightMatches(name, pattern)}
         </div>
-        {result.description && (
-          <div className="result-description">
-            {['ProfileSubMenu', 'ProfileSetupLink', 'SetupShortcut'].includes(result.type)
-              ? t(result.description)
-              : result.description}
+        {description && (
+          <div className="result-description" title={description}>
+            {highlightMatches(description, pattern)}
           </div>
         )}
       </div>

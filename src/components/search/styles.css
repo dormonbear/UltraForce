@@ -2435,3 +2435,35 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+/* Match virtual row geometry in SearchResults. / 与搜索列表的虚拟行尺寸保持一致。 */
+.search-results[data-virtual] {
+  scroll-behavior: auto;
+  overflow-anchor: none;
+}
+.search-results[data-virtual] .result-item {
+  height: 44px;
+}
+.search-results[data-virtual] .result-group-header {
+  height: 32px;
+  box-sizing: border-box;
+}
+.search-results .result-info mark {
+  background: rgba(92, 190, 255, 0.16);
+  color: #a5e1ff;
+  border-radius: 3px;
+}
+.search-results .result-item.selected {
+  box-shadow: inset 3px 0 #7dd3fc;
+}
+.search-results .sliding-highlight {
+  background: rgba(70, 151, 221, 0.2);
+}
+.search-results .result-description {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 16px;
+}
+.search-results .selected .result-description {
+  color: rgba(255, 255, 255, 0.82);
+}

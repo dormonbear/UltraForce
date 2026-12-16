@@ -175,7 +175,6 @@ const SearchModal: React.FC<SearchModalProps> = ({
   const [previousResults, setPreviousResults] = useState(searchResults)
   const [showSettings, setShowSettings] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
-  const [_visibleItemCount, setVisibleItemCount] = useState(0)
   const [unsupportedTypes, setUnsupportedTypes] = useState<string[]>([])
   const [showUpdateNotification, setShowUpdateNotification] = useState(false)
   const [updateVersion, setUpdateVersion] = useState('')
@@ -216,18 +215,26 @@ const SearchModal: React.FC<SearchModalProps> = ({
     const input = inputRef.current
     if (!isVisible || showSettings || !input) return
     let reclaims = 0
+    let pending: number | undefined
     const handleFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null
       if (next && modalRef.current?.contains(next)) return
       if (reclaims++ >= MAX_FOCUS_RECLAIMS) return
-      requestAnimationFrame(() => {
+      if (pending !== undefined) cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => {
+        pending = undefined
+        const active = (input.getRootNode() as Document | ShadowRoot).activeElement
+        if (active && modalRef.current?.contains(active)) return
         if (input.isConnected && useSearchStore.getState().isVisible) {
           input.focus()
         }
       })
     }
     input.addEventListener('focusout', handleFocusOut)
-    return () => input.removeEventListener('focusout', handleFocusOut)
+    return () => {
+      input.removeEventListener('focusout', handleFocusOut)
+      if (pending !== undefined) cancelAnimationFrame(pending)
+    }
   }, [isVisible, showSettings])
 
   // When the browser UI (omnibox, DevTools) holds focus, focus() cannot bring it back to
@@ -369,6 +376,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
     hasSession,
     fuzzySearch,
     hideManagedPackage,
+    maxResultsPerType,
     settingsReady,
     onSearchPending,
     onCancelSearch
@@ -406,10 +414,6 @@ const SearchModal: React.FC<SearchModalProps> = ({
       return newState
     })
     setSelectedIndex(0)
-  }, [])
-
-  const handleVisibleCountChange = useCallback((count: number) => {
-    setVisibleItemCount(count)
   }, [])
 
   // Record actions available when on a record page
@@ -772,10 +776,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
                     ) : (
                       <SearchResults
                         results={limitedSearchResults}
+                        query={remainder}
                         selectedIndex={selectedIndex}
                         onResultClick={onResultClick}
                         onActionClick={onActionClick}
-                        onVisibleCountChange={handleVisibleCountChange}
                         collapsedGroups={collapsedGroups}
                         onToggleCollapse={handleToggleCollapse}
                         onToggleFavorite={handleToggleFavorite}

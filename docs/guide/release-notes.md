@@ -1,5 +1,18 @@
 # Release Notes
 
+## v0.6.3
+
+Release Date: 2026-12-16 / 发布日期：2026-12-16
+
+### Search responsiveness and reliability / 搜索响应与稳定性
+
+- Changing your query cancels obsolete live requests. Searches that need the same metadata now share the work of building its index.
+  更改搜索内容时会取消过时的实时请求。需要相同元数据的搜索会共用一次索引构建。
+- Search responds sooner after a pause and groups rapid keystrokes. Old results disappear while you type, so Enter and Tab cannot select them. The loading indicator is easier to read and flashes less often.
+  停顿后搜索响应更快，连续输入时会合并查询。输入新内容时旧结果立即隐藏，避免按回车或 Tab 键误选。加载提示更清晰，闪烁更少。
+- When another tab updates cached metadata, the next search uses the newer data. Results too large for the local cache remain searchable in memory.
+  其他标签页更新元数据缓存后，下次搜索会使用新数据。超出本地缓存容量的结果仍可在内存中搜索。
+
 ## v0.6.2
 
 Release Date: 2026-12-16 / 发布日期：2026-12-16

@@ -22,12 +22,17 @@ it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据�
     const row = rows[count - 1 - i]
     const before = performance.now()
     await load()
-    const found = searchIndex(row.Name, 'ApexClass', host)
+    const found = searchIndex(row.Name, 'ApexClass', host, { limit: 50 })
     samples.push(performance.now() - before)
     expect(found[0].id).toBe(row.Id)
   }
   samples.sort((a, b) => a - b)
+  const broadStart = performance.now()
+  const broad = searchIndex('Weather', 'ApexClass', host, { limit: 50 })
+  const prefixMs = Math.round(performance.now() - broadStart)
+  expect(broad).toHaveLength(50)
   const metrics = {
+    prefixMs,
     count,
     buildMs: build,
     p50Ms: Math.round(samples[14]),

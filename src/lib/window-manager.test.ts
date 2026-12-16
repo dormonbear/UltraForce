@@ -914,6 +914,7 @@ describe('UltraForceWindowManager', () => {
 
       expect(mockSearchMetadata).toHaveBeenCalledWith('test', ['ApexClass'], TEST_HOST, {
         signal: expect.any(AbortSignal),
+        limit: SETTINGS_DEFAULTS.maxResultsPerType,
         useFuzzy: true,
         hideManagedPackage: true
       })
