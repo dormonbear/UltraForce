@@ -51,7 +51,8 @@ test('widens the input while hiding the round buttons / 隐藏圆形按钮并加
     await expect(history).toHaveCount(0)
     await expect(historyButton).toBeHidden()
     await expect.poll(async () => (await input.boundingBox())?.width ?? 0).toBeGreaterThan(idleWidth)
-    await expect(dialog.locator('.search-footer-pill')).toContainText('Open')
+    await expect(dialog.getByText('No Results Found')).toBeVisible()
+    await expect(dialog.locator('.search-footer-pill')).toHaveText('Esc Close')
 
     await input.selectText()
     await input.press('Backspace')

@@ -22,7 +22,9 @@ import {
   type ManagedPolicyValues
 } from '~lib/managed-policy'
 
+export type Theme = 'system' | 'light' | 'dark'
 export interface SettingsState {
+  theme: Theme
   selectedTypes: string[]
   shortcutKey: string
   closeOnNavigate: boolean
@@ -61,6 +63,7 @@ export function resetUserValuesCache(): void {
 }
 
 export const SETTINGS_DEFAULTS: SettingsState = {
+  theme: 'system',
   selectedTypes: ['CustomObject', 'CustomField'],
   shortcutKey: 'b',
   closeOnNavigate: true,
@@ -186,12 +189,14 @@ export const useSettingsStore = create<SettingsStore>()(
         return {
           ...currentState,
           ...persisted,
+          theme: persisted?.theme === 'light' || persisted?.theme === 'dark' ? persisted.theme : 'system',
           ...policyOverrides,
           managedKeys: currentState.managedKeys ?? []
         }
       },
       partialize: (state) => {
         const payload: Partial<SettingsState> = {
+          theme: state.theme,
           selectedTypes: state.selectedTypes,
           shortcutKey: state.shortcutKey,
           closeOnNavigate: state.closeOnNavigate,

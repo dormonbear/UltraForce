@@ -8,7 +8,7 @@
 
 import { create } from 'zustand'
 
-export type PersistErrorSource = 'favorites' | 'history' | 'settings'
+export type PersistErrorSource = 'queries' | 'favorites' | 'history' | 'settings'
 
 interface PersistErrorState {
   /** Message per source; a source is present only while its last write failed. */

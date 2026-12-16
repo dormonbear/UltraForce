@@ -28,6 +28,10 @@ export function historyKey(host: string): string {
   return `ultraforce_history__${normalizeHost(host)}`
 }
 
+export function queryHistoryKey(host: string): string {
+  return `ultraforce_queries__${normalizeHost(host)}`
+}
+
 /** Builds the per-org favorites persistence key. */
 export function favoritesKey(host: string): string {
   return `ultraforce_favorites__${normalizeHost(host)}`

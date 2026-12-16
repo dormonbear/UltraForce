@@ -114,6 +114,15 @@ const EmptyState: React.FC<EmptyStateProps> = ({
       <div className="search-empty">
         <div className="empty-title">{t('No Results Found')}</div>
         <div className="empty-desc">{description}</div>
+        <div className="empty-hint">
+          {t(
+            text.includes('|')
+              ? 'Try removing the filter after |.'
+              : /^".+"$/.test(text)
+                ? 'Remove the quotes to allow partial matches.'
+                : 'Try fewer letters or the API name.'
+          )}
+        </div>
       </div>
     )
   }

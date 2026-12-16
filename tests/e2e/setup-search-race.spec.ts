@@ -369,3 +369,80 @@ test('reuses hot field indexes and reloads evicted objects / 保留常用字段�
   await search(1)
   expect(requests).toEqual([...Array.from({ length: 33 }, (_, i) => 'Object' + i), 'Object1'])
 })
+
+test('personalizes scoped results and replays local searches / 范围内排序与本地搜索回放', async ({
+  extensionPage: page,
+  extensionContext
+}) => {
+  await page.route(apiPattern, async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!q.includes('FROM Profile ORDER BY')) return route.fallback()
+    await route.fulfill({
+      json: {
+        done: true,
+        records: [
+          { Id: 'p1', Name: 'WeatherHistoryService' },
+          { Id: 'p2', Name: 'WeatherHistoryStore' }
+        ]
+      }
+    })
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  const input = page.locator('[data-ultraforce-input]')
+  const toggle = page.getByLabel('Remember searches for this org on this device')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await button('Settings').click()
+  await expect(dialog).toHaveAttribute('data-theme', 'system')
+  await button('Dark').click()
+  await expect(dialog).toHaveCSS('color-scheme', 'dark')
+  await button('Light').click()
+  await expect(dialog).toHaveCSS('color-scheme', 'light')
+  await button('Dark').click()
+  await page.getByLabel('Close modal after opening result').uncheck()
+  await button('Local data').click()
+  await expect(toggle).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(toggle).toBeFocused()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await button('Close settings').click()
+  await input.fill(':p WHS')
+  const names = page.locator('[data-ultraforce-result-item] .result-name')
+  await expect(names.first().locator('mark')).toHaveText(['W', 'H', 'S'])
+  await expect(page.locator('.search-footer-pill')).toContainText('Profile options')
+  await input.press('Shift+Tab')
+  await expect(input).toHaveValue('WHS')
+  await input.fill('Weather')
+  await expect(names.first().locator('mark')).toHaveText('Weather')
+  const [first, second] = await names.allTextContents()
+  await page.getByTitle('Pin to favorites').last().click()
+  await expect(names.first()).toHaveText(first)
+  await input.fill('Weath')
+  await expect(names.first()).toHaveText(second)
+  await input.press('Enter')
+  await input.fill('unfindable')
+  await expect(page.getByText('Try fewer letters or the API name.')).toBeVisible()
+  await input.fill('')
+  await input.press('Backspace')
+  const recent = page.locator('.query-history button')
+  await expect(recent).toHaveText([':p Weath'])
+  await page.reload()
+  await expect(page.locator('[id^="ultraforce-modal"]')).toBeAttached()
+  await waitForContentScript(extensionContext, page)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+  await expect(dialog).toHaveAttribute('data-theme', 'dark')
+  await expect(recent).toHaveText([':p Weath'])
+  await recent.click()
+  await expect(input).toHaveValue('Weath')
+  await input.fill('')
+  await input.press('Backspace')
+  await button('Settings').click()
+  await button('Clear searches').click()
+  await expect(button('Clear searches')).toBeDisabled()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await button('Close settings').click()
+  await expect(page.locator('.query-history')).toHaveCount(0)
+})

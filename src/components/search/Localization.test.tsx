@@ -5,6 +5,7 @@ import SearchInput from './SearchInput'
 import EmptyState from './EmptyState'
 import CommandHints from './CommandHints'
 import ResultItem from './ResultItem'
+import { Appearance, HistoryPreferences } from './SearchPreferences'
 import SettingsPanel from './SettingsPanel'
 import { BUILTIN_COMMANDS, getMatchingCommands } from '~lib/command-parser'
 
@@ -120,4 +121,17 @@ describe('Chinese UI and content preservation / 中文界面及内容保留', ()
     expect(screen.getByText('SOQL 必须包含 {query} 占位符')).toBeInTheDocument()
     expect(save).not.toHaveBeenCalled()
   })
+})
+
+it('localizes themes, history and search guidance / 本地化主题、搜索历史和引导', () => {
+  render(
+    <>
+      <Appearance />
+      <HistoryPreferences history={{ items: [], remember: vi.fn(), save: vi.fn() }} />
+      <EmptyState type="empty" query="acc | xyz" />
+    </>
+  )
+  expect(screen.getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('checkbox', { name: '在本机记住当前组织的搜索词' })).toBeChecked()
+  expect(screen.getByText('试试去掉 | 后的筛选条件。')).toBeVisible()
 })

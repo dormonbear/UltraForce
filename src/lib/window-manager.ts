@@ -12,6 +12,7 @@ import { logger } from '~lib/logger'
 import { useSettingsStore } from '~stores/settings-store'
 import { useSessionStore } from '~stores/session-store'
 import { useSearchStore } from '~stores/search-store'
+import { rankingForHost } from './search-ranking'
 import { useHistoryStore, setHistoryOrgScope } from '~stores/history-store'
 import { setFavoritesOrgScope } from '~stores/favorites-store'
 import { createKeyboardInterceptor } from '~lib/keyboard-interceptor'
@@ -426,6 +427,7 @@ class UltraForceWindowManager {
       const results = await searchSalesforceMetadata(query, selectedTypes, sfHost, {
         useFuzzy,
         limit: useSettingsStore.getState().maxResultsPerType,
+        ranking: rankingForHost(sfHost, useSearchStore.getState().recordContext?.objectApiName),
         signal,
         hideManagedPackage: hideManagedPkg
       })

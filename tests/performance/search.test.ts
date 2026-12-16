@@ -28,7 +28,12 @@ it.each([10000, 50000, 100000])('measures %i metadata records / 测量元数据�
   }
   samples.sort((a, b) => a - b)
   const broadStart = performance.now()
-  const broad = searchIndex('Weather', 'ApexClass', host, { limit: 50 })
+  const pin = String(count - 1)
+  const broad = searchIndex('Weather', 'ApexClass', host, {
+    limit: 50,
+    ranking: { weights: new Map([['ApexClass', new Map([[pin, 16]])]]) }
+  })
+  expect(broad[0].id).toBe(pin)
   const prefixMs = Math.round(performance.now() - broadStart)
   expect(broad).toHaveLength(50)
   const metrics = {

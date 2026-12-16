@@ -127,3 +127,12 @@ it('preserves the active row and global positions across virtual groups / 虚拟
   fireEvent.click(screen.getByText('Apex classes', { selector: '.group-title' }))
   expect(container.querySelector('#ultraforce-option-0')?.textContent).toContain('Last')
 })
+
+it('marks initials without changing the name / 高亮首字母且保留完整名称', () => {
+  const name = 'API_WeatherHistory__c'
+  const { container } = render(
+    <SearchResults results={{ ApexClass: [r('x', name)] }} selectedIndex={0} query="awh" onResultClick={vi.fn()} />
+  )
+  expect(container.querySelector('.result-name')).toHaveTextContent(name)
+  expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['A', 'W', 'H'])
+})

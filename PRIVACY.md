@@ -89,6 +89,7 @@ developer. They can still contain organization information and personal content.
 | Storage | Contents and purpose |
 | --- | --- |
 | `settings`, `ultraforce_search_settings` | Preferences and user-configured commands, including SOQL templates |
+| `ultraforce_queries__<host>` | Optional local history of up to 10 searches per organization |
 | `ultraforce_history__<host>` | Up to 200 recent items per organization, including names, URLs, descriptions, visit counts, and timestamps |
 | `ultraforce_favorites__<host>` | Items you pin, including names, URLs, and descriptions, scoped to an organization |
 | `metadata_<orgId>_<type>` | Metadata names, labels, namespaces and related catalog information, with a 24-hour TTL and a 5 MiB cache cap |
@@ -98,6 +99,7 @@ developer. They can still contain organization information and personal content.
 | 存储键 | 内容和用途 |
 | --- | --- |
 | `settings`、`ultraforce_search_settings` | 偏好设置和用户配置的命令，包括 SOQL 模板 |
+| `ultraforce_queries__<host>` | 可选的本地搜索词历史，每个组织最多 10 条 |
 | `ultraforce_history__<host>` | 每个组织最多 200 条最近访问记录，包括名称、URL、描述、访问次数和时间戳 |
 | `ultraforce_favorites__<host>` | 按组织保存您收藏的项目，包括名称、URL 和描述 |
 | `metadata_<orgId>_<type>` | 元数据名称、标签、命名空间及相关目录信息，缓存有效期为 24 小时，上限为 5 MiB |
@@ -115,6 +117,17 @@ lists are not automatically persisted.
 记录预览使用内存缓存，最多保留 50 个条目，有效期为五分钟。历史记录和收藏可能保留
 您访问或收藏的项目所显示的名称或描述，因此相关记录内容可能存在于这些本地功能中，
 但查询结果列表不会自动持久化。
+
+Ranking uses favorites, recent visits, visit counts and the current record object locally.
+Search history is off by default. If enabled in Settings → Local data, opening a result
+saves the search text on this device. It may include sensitive terms. Clear searches or
+turn the option off to delete them. The list is never uploaded or synced. Choosing a saved
+search runs it again, including any Salesforce requests needed for that search.
+
+排序在本地使用收藏、近期访问、访问次数和当前记录对象。搜索词历史默认关闭。
+在设置 → 本地数据中开启后，打开结果时会在本机保存搜索词，其中可能含敏感信息。
+点击「清除搜索词」或关闭此选项即可删除。历史列表不会上传或同步。
+选择已保存的搜索词会重新执行搜索，包括该搜索所需的 Salesforce 请求。
 
 Use the clear controls for history and favorites to clear the current
 organization's items. Rebuilding metadata cache replaces the current
