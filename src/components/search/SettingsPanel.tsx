@@ -16,7 +16,7 @@ interface SettingsPanelProps {
   showHeader?: boolean
   onClose: () => void
   selectedTypes: string[]
-  onToggleType: (type: string) => void
+  onToggleType: (types: string[]) => void
   shortcutKey: string
   onShortcutChange: (key: string) => void
   closeOnNavigate: boolean
@@ -440,14 +440,10 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               const types = type.value.split(',')
               const isChecked = types.every((t) => selectedTypes.includes(t))
               const handleToggle = () => {
-                types.forEach((t) => {
-                  const isCurrentlySelected = selectedTypes.includes(t)
-                  if (isChecked && isCurrentlySelected) {
-                    onToggleType(t)
-                  } else if (!isChecked && !isCurrentlySelected) {
-                    onToggleType(t)
-                  }
-                })
+                const next = isChecked
+                  ? selectedTypes.filter((value) => !types.includes(value))
+                  : [...new Set([...selectedTypes, ...types])]
+                if (next.length) onToggleType(next)
               }
               return (
                 <label key={type.value} className="type-option">

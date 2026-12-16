@@ -11,7 +11,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 **先决条件**
 
 - [Node.js](https://nodejs.org/) 22, as used in CI (ESM project) / [Node.js](https://nodejs.org/) 22，与 CI 一致（ESM 项目）
-- [pnpm](https://pnpm.io/) 9.15.9, pinned in `package.json` via `packageManager` / `package.json` 的 `packageManager` 字段固定 pnpm 版本为 9.15.9
+- [pnpm](https://pnpm.io/) 10.34.9, pinned in `package.json` via `packageManager` / `package.json` 的 `packageManager` 字段固定 pnpm 版本为 10.34.9
 - Chrome or Chromium browser / Chrome 或 Chromium 浏览器
 - A Salesforce org and the Salesforce CLI for live-org E2E tests / 仅真实组织端到端测试需要 Salesforce 组织及 Salesforce CLI
 
@@ -126,6 +126,10 @@ pnpm exec playwright test tests/e2e/localization.spec.ts tests/e2e/auth-boundary
 On Linux, you may need to use `pnpm exec playwright install --with-deps chromium` in place of the first command to install Chromium's system dependencies, as Ubuntu CI does.
 
 在 Linux 上，可能需要像 Ubuntu CI 一样，用 `pnpm exec playwright install --with-deps chromium` 替换第一条命令，以安装 Chromium 所需的系统依赖。
+
+To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:e2e`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
+
+如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:e2e`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
 
 Live-org specs that use the shared extension fixture need an authenticated Salesforce CLI org alias named `ultraforce`, with test data from [agent-script-recipes](https://github.com/trailheadapps/agent-script-recipes). The shared fixture uses full Chromium in new headless mode and runs headless by default. For visible debugging of those specs, set `E2E_VISIBLE=1` or pass `--headed`. Specs that explicitly set a browser mode keep their own setting.
 

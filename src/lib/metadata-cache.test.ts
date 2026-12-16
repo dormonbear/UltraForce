@@ -113,23 +113,11 @@ describe('MetadataCache', () => {
         }
       })
 
-      // Spy on document.dispatchEvent to detect refresh trigger
-      const dispatchSpy = vi.spyOn(document, 'dispatchEvent')
-
-      const result = await cache.get('org123', 'ApexClass')
-      expect(result).toEqual(mockData)
-
-      // Advance timer to trigger the background refresh setTimeout
-      vi.advanceTimersByTime(1100)
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'metadataRefreshRequest',
-          detail: { orgId: 'org123', metadataType: 'ApexClass' }
-        })
-      )
-
-      dispatchSpy.mockRestore()
+      const refresh = vi.fn().mockResolvedValue(undefined)
+      expect(await cache.get('org123', 'ApexClass', refresh)).toEqual(mockData)
+      expect(refresh).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(refresh).toHaveBeenCalledOnce()
     })
 
     it('should return null when version mismatch', async () => {
@@ -268,21 +256,11 @@ describe('MetadataCache', () => {
         }
       })
 
-      const dispatchSpy = vi.spyOn(document, 'dispatchEvent')
-
-      // Call get twice -- both should trigger refresh for same key
-      await cache.get('org123', 'ApexClass')
-      await cache.get('org123', 'ApexClass')
-
-      vi.advanceTimersByTime(1100)
-
-      // Should only dispatch once due to deduplication
-      const refreshEvents = dispatchSpy.mock.calls.filter(
-        (call) => (call[0] as CustomEvent).type === 'metadataRefreshRequest'
-      )
-      expect(refreshEvents).toHaveLength(1)
-
-      dispatchSpy.mockRestore()
+      const refresh = vi.fn().mockResolvedValue(undefined)
+      await cache.get('org123', 'ApexClass', refresh)
+      await cache.get('org123', 'ApexClass', refresh)
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(refresh).toHaveBeenCalledOnce()
     })
   })
 

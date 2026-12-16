@@ -1,14 +1,11 @@
-import { test, expect } from './fixtures/extension'
-import { execSync } from 'child_process'
+import { test, expect, queryFixtureId } from './fixtures/extension'
+import { synthetic, userId } from './fixtures/synthetic-org'
 import { UltraForcePage } from './pages/ultraforce.page'
 
 function currentUserRecord(): { objectApiName: string; recordId: string } {
-  const out = execSync(
-    "sf data query --query \"SELECT Id FROM User WHERE Name = 'Dormon Zhou' LIMIT 1\" --target-org ultraforce --json",
-    { encoding: 'utf-8', env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } }
-  )
-  const json = JSON.parse(out)
-  return { objectApiName: 'User', recordId: json.result.records[0].Id as string }
+  if (synthetic) return { objectApiName: 'User', recordId: userId }
+  const query = "SELECT Id FROM User WHERE Name = 'Dormon Zhou' LIMIT 1"
+  return { objectApiName: 'User', recordId: queryFixtureId(query) }
 }
 
 test.describe('Record Context', () => {
