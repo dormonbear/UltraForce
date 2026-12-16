@@ -64,6 +64,15 @@ describe('search-orchestrator / searchSalesforceMetadata', () => {
     mockGetSession.mockResolvedValue(SESSION)
   })
 
+  it('skips matching after cancellation during indexing / 建索引时取消后跳过匹配', async () => {
+    const controller = new AbortController()
+    mockEnsureMetadataIndex.mockImplementationOnce(async () => controller.abort())
+    const result = await searchSalesforceMetadata('weather', ['ApexClass'], TEST_HOST, { signal: controller.signal })
+    expect(result).toEqual({})
+    expect(mockEnsureMetadataIndex).toHaveBeenCalledOnce()
+    expect(mockSearchIndex).not.toHaveBeenCalled()
+  })
+
   it('returns {} when sfHost is empty', async () => {
     const result = await searchSalesforceMetadata('weather', ['ApexClass'], '')
     expect(result).toEqual({})
@@ -335,7 +344,7 @@ describe('search-orchestrator / dot-notation profile search', () => {
 
     const result = await searchSalesforceMetadata('System Administrator.Users', ['Profile'], TEST_HOST)
 
-    expect(mockQueryProfileUsers).toHaveBeenCalledWith('p1', TEST_HOST, 'k')
+    expect(mockQueryProfileUsers).toHaveBeenCalledWith('p1', TEST_HOST, undefined)
     expect(result.Profile).toHaveLength(1)
     expect(result.Profile[0]).toMatchObject({ id: 'u1', type: 'User' })
   })

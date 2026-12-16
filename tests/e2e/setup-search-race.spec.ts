@@ -84,6 +84,9 @@ test('newer Setup search survives an older custom response', async ({ extensionP
   })
   try {
     const input = page.locator('[data-ultraforce-input]')
+    const cancelled = page.waitForEvent('requestfailed', (request) =>
+      decodeURIComponent(request.url()).includes('RaceResult__c')
+    )
     await input.fill(':race old')
     await entered.promise
     await input.fill('')
@@ -92,11 +95,8 @@ test('newer Setup search survives an older custom response', async ({ extensionP
     const names = page.locator('[data-ultraforce-result-item] .result-name')
     await expect(names).toHaveText(['Debug Logs'])
 
-    const finished = page.waitForEvent('requestfinished', (request) =>
-      decodeURIComponent(request.url()).includes('RaceResult__c')
-    )
     response.release()
-    await finished
+    expect((await cancelled).failure()?.errorText).toContain('ABORTED')
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     )
@@ -126,6 +126,7 @@ test('newer custom search survives an older Setup layout response', async ({ ext
     // triggering the modal's separate record-context initialization request.
     await page.evaluate((pathname) => history.pushState({}, '', pathname), recordPath)
     const input = page.locator('[data-ultraforce-input]')
+    const cancelled = page.waitForEvent('requestfailed', (request) => request.url().includes('/sobjects/Account/'))
     await input.fill(':g debug')
     await entered.promise
     await input.fill('')
@@ -134,9 +135,8 @@ test('newer custom search survives an older Setup layout response', async ({ ext
     const names = page.locator('[data-ultraforce-result-item] .result-name')
     await expect(names).toHaveText(['Newest race result'])
 
-    const finished = page.waitForEvent('requestfinished', (request) => request.url().includes('executeAnonymous'))
     response.release()
-    await finished
+    expect((await cancelled).failure()?.errorText).toContain('ABORTED')
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     )
@@ -212,5 +212,93 @@ test('refreshes stale search results in the same tab / 在同一标签页刷新�
     .toBe('Review New')
   await input.fill('Review New')
   await expect(names).toHaveText(['Review New'])
+  expect(count).toBe(1)
+})
+
+test('blocks stale selection during a pending search / 等待搜索时禁止选择旧结果', async ({ extensionPage: page }) => {
+  const response = gate()
+  await page.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('RaceResult__c')) return route.fallback()
+    if (query.includes('Second')) await response.promise
+    await respondWithResult(route)
+  })
+  const input = page.locator('[data-ultraforce-input]')
+  const items = page.locator('[data-ultraforce-result-item]')
+  try {
+    await input.fill(':race First')
+    await expect(items).toHaveCount(1)
+    const started = page.waitForRequest((r) => r.url().includes('Second'))
+    const cancelled = page.waitForEvent('requestfailed', (r) => r.url().includes('Second'))
+    await input.fill('Second')
+    await expect(items).toHaveCount(0)
+    await expect(page.locator('.loading-container')).toContainText('Searching...')
+    await input.press('Enter')
+    await started
+    await expect(input).toHaveValue('Second')
+    await input.fill('')
+    expect((await cancelled).failure()?.errorText).toContain('ABORTED')
+    await expect(page.locator('.loading-container')).toHaveCount(0)
+  } finally {
+    response.release()
+  }
+})
+
+test('uses the newer index from another tab / 使用另一标签页更新的索引', async ({
+  extensionPage: page,
+  extensionContext
+}) => {
+  const response = gate()
+  const entered = gate()
+  const other = await extensionContext.newPage()
+  for (const tab of [page, other]) {
+    await tab.route(apiPattern, async (route) => {
+      const query = new URL(route.request().url()).searchParams.get('q') || ''
+      if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
+      if (tab === page) {
+        entered.release()
+        await response.promise
+      }
+      const Name = tab === page ? 'Review Old' : 'Review New'
+      await route.fulfill({ json: { done: true, records: [{ Id: '00e000000000001AAA', Name }] } })
+    })
+  }
+  try {
+    await page.locator('[data-ultraforce-input]').fill(':p Review')
+    await entered.promise
+    await other.goto(baseUrl + '/lightning/page/home')
+    await waitForContentScript(extensionContext, other)
+    await other.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+    await other.locator('[data-ultraforce-input]').fill(':p Review')
+    const names = '[data-ultraforce-result-item] .result-name'
+    await expect(other.locator(names)).toHaveText(['Review New'])
+    response.release()
+    await page.bringToFront()
+    await expect(page.locator(names)).toHaveText(['Review New'])
+  } finally {
+    response.release()
+    await other.close()
+  }
+})
+
+test('keeps oversized profiles searchable / 超出缓存预算时仍可搜索简档', async ({ extensionPage: page }) => {
+  let count = 0
+  await page.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
+    count++
+    await route.fulfill({
+      json: {
+        done: true,
+        records: [{ Id: '00e000000000001AAA', Name: 'Review Large', Description: 'x'.repeat(5500000) }]
+      }
+    })
+  })
+  const input = page.locator('[data-ultraforce-input]')
+  const names = page.locator('[data-ultraforce-result-item] .result-name')
+  await input.fill(':p Review')
+  await expect(names).toHaveText(['Review Large'])
+  await input.fill('Review Large')
+  await expect(names).toHaveText(['Review Large'])
   expect(count).toBe(1)
 })

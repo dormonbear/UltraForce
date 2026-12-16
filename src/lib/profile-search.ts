@@ -210,21 +210,21 @@ export function buildProfileSubMenu(profileId: string, profileName: string): Sea
   ]
 }
 
-async function fetchQuery<T>(soql: string, sfHost: string, _sessionId: string): Promise<T[]> {
+async function fetchQuery<T>(soql: string, sfHost: string, signal?: AbortSignal): Promise<T[]> {
   const host = normalizeHost(sfHost)
   const queryPath = `/services/data/v${API_VERSION}/query?q=${encodeURIComponent(soql)}`
-  const data = await sfRest<SfQueryResponse<T>>(host, queryPath)
+  const data = await sfRest<SfQueryResponse<T>>(host, queryPath, { signal })
   return data.records || []
 }
 
-async function getPermissionSetId(profileId: string, sfHost: string, sessionId: string): Promise<string | null> {
+async function getPermissionSetId(profileId: string, sfHost: string, signal?: AbortSignal): Promise<string | null> {
   const cacheKey = `${sfHost}:${profileId}`
   if (permissionSetIdCache.has(cacheKey)) {
     return permissionSetIdCache.get(cacheKey)!
   }
 
   const soql = `SELECT Id FROM PermissionSet WHERE ProfileId = '${profileId}' LIMIT 1`
-  const records = await fetchQuery<SfPermissionSetRecord>(soql, sfHost, sessionId)
+  const records = await fetchQuery<SfPermissionSetRecord>(soql, sfHost, signal)
 
   if (records.length === 0) return null
 
@@ -233,10 +233,14 @@ async function getPermissionSetId(profileId: string, sfHost: string, sessionId: 
   return psId
 }
 
-export async function queryProfileUsers(profileId: string, sfHost: string, sessionId: string): Promise<SearchResult[]> {
+export async function queryProfileUsers(
+  profileId: string,
+  sfHost: string,
+  signal?: AbortSignal
+): Promise<SearchResult[]> {
   try {
     const soql = `SELECT Id, Name, Username, Email, IsActive FROM User WHERE ProfileId = '${profileId}' ORDER BY Name ASC LIMIT 200`
-    const records = await fetchQuery<SfUserRecord>(soql, sfHost, sessionId)
+    const records = await fetchQuery<SfUserRecord>(soql, sfHost, signal)
 
     logger.debug('profile:users', { profileId, count: records.length })
 
@@ -254,15 +258,16 @@ export async function queryProfileUsers(profileId: string, sfHost: string, sessi
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:users failed', { profileId, error })
     return []
   }
 }
 
-async function fetchToolingQuery<T>(soql: string, sfHost: string, _sessionId: string): Promise<T[]> {
+async function fetchToolingQuery<T>(soql: string, sfHost: string, signal?: AbortSignal): Promise<T[]> {
   const host = normalizeHost(sfHost)
   const queryPath = `/services/data/v${API_VERSION}/tooling/query?q=${encodeURIComponent(soql)}`
-  const data = await sfRest<SfQueryResponse<T>>(host, queryPath)
+  const data = await sfRest<SfQueryResponse<T>>(host, queryPath, { signal })
   return data.records || []
 }
 
@@ -273,10 +278,10 @@ async function querySetupEntityAccess<T>(
   detailFields: string,
   useToolingApi: boolean,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<T[]> {
   const accessSoql = `SELECT SetupEntityId FROM SetupEntityAccess WHERE ParentId = '${permissionSetId}' AND SetupEntityType = '${entityType}'`
-  const accessRecords = await fetchQuery<SfSetupEntityAccessRecord>(accessSoql, sfHost, sessionId)
+  const accessRecords = await fetchQuery<SfSetupEntityAccessRecord>(accessSoql, sfHost, signal)
 
   if (accessRecords.length === 0) return []
 
@@ -284,16 +289,16 @@ async function querySetupEntityAccess<T>(
   const detailSoql = `SELECT ${detailFields} FROM ${detailObject} WHERE Id IN (${entityIds})`
 
   const queryFn = useToolingApi ? fetchToolingQuery<T> : fetchQuery<T>
-  return queryFn(detailSoql, sfHost, sessionId)
+  return queryFn(detailSoql, sfHost, signal)
 }
 
 export async function queryProfileCustomPermissions(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
@@ -306,7 +311,7 @@ export async function queryProfileCustomPermissions(
       'Id, DeveloperName, Description',
       false,
       sfHost,
-      sessionId
+      signal
     )
 
     logger.debug('profile:custom-permissions', { profileId, count: records.length })
@@ -319,6 +324,7 @@ export async function queryProfileCustomPermissions(
       metadata: { ...record, profileId }
     }))
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:custom-permissions failed', { profileId, error })
     return []
   }
@@ -327,10 +333,10 @@ export async function queryProfileCustomPermissions(
 export async function queryProfileApexClassAccess(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
@@ -343,7 +349,7 @@ export async function queryProfileApexClassAccess(
       'Id, Name, NamespacePrefix',
       true,
       sfHost,
-      sessionId
+      signal
     )
 
     logger.debug('profile:apex-class-access', { profileId, count: records.length })
@@ -360,6 +366,7 @@ export async function queryProfileApexClassAccess(
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:apex-class-access failed', { profileId, error })
     return []
   }
@@ -368,10 +375,10 @@ export async function queryProfileApexClassAccess(
 export async function queryProfileVFPageAccess(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
@@ -384,7 +391,7 @@ export async function queryProfileVFPageAccess(
       'Id, Name, NamespacePrefix',
       true,
       sfHost,
-      sessionId
+      signal
     )
 
     logger.debug('profile:vf-page-access', { profileId, count: records.length })
@@ -401,6 +408,7 @@ export async function queryProfileVFPageAccess(
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:vf-page-access failed', { profileId, error })
     return []
   }
@@ -409,10 +417,10 @@ export async function queryProfileVFPageAccess(
 export async function queryProfileConnectedApps(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
@@ -425,7 +433,7 @@ export async function queryProfileConnectedApps(
       'Id, Name',
       false,
       sfHost,
-      sessionId
+      signal
     )
 
     logger.debug('profile:connected-apps', { profileId, count: records.length })
@@ -438,6 +446,7 @@ export async function queryProfileConnectedApps(
       metadata: { ...record, profileId }
     }))
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:connected-apps failed', { profileId, error })
     return []
   }
@@ -446,10 +455,10 @@ export async function queryProfileConnectedApps(
 export async function queryProfileAssignedApps(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
@@ -462,7 +471,7 @@ export async function queryProfileAssignedApps(
       'Id, Label, Name, Type',
       false,
       sfHost,
-      sessionId
+      signal
     )
 
     logger.debug('profile:assigned-apps', { profileId, count: records.length })
@@ -475,6 +484,7 @@ export async function queryProfileAssignedApps(
       metadata: { ...record, profileId }
     }))
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:assigned-apps failed', { profileId, error })
     return []
   }
@@ -490,18 +500,23 @@ function isCustomObject(name: string): boolean {
   )
 }
 
-async function fetchDurableIds(objectNames: string[], sfHost: string, sessionId: string): Promise<Map<string, string>> {
+async function fetchDurableIds(
+  objectNames: string[],
+  sfHost: string,
+  signal?: AbortSignal
+): Promise<Map<string, string>> {
   const map = new Map<string, string>()
   if (objectNames.length === 0) return map
 
   const nameList = objectNames.map((n) => `'${n}'`).join(',')
   const soql = `SELECT DurableId, QualifiedApiName FROM EntityDefinition WHERE QualifiedApiName IN (${nameList})`
   try {
-    const records = await fetchQuery<SfEntityDefinitionRecord>(soql, sfHost, sessionId)
+    const records = await fetchQuery<SfEntityDefinitionRecord>(soql, sfHost, signal)
     for (const r of records) {
       map.set(r.QualifiedApiName, r.DurableId)
     }
   } catch (error) {
+    if (signal?.aborted) return map
     logger.error('profile:fetch-durable-ids failed', { error })
   }
   return map
@@ -510,23 +525,23 @@ async function fetchDurableIds(objectNames: string[], sfHost: string, sessionId:
 export async function queryProfileObjectPermissions(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
     }
 
     const soql = `SELECT Id, SobjectType, PermissionsCreate, PermissionsRead, PermissionsEdit, PermissionsDelete, PermissionsViewAllRecords, PermissionsModifyAllRecords FROM ObjectPermissions WHERE ParentId = '${psId}' ORDER BY SobjectType ASC`
-    const records = await fetchQuery<SfObjectPermissionRecord>(soql, sfHost, sessionId)
+    const records = await fetchQuery<SfObjectPermissionRecord>(soql, sfHost, signal)
 
     logger.debug('profile:object-permissions', { profileId, count: records.length })
 
     // Fetch DurableIds for custom objects (needed for navigation URLs)
     const customNames = records.map((r) => r.SobjectType).filter(isCustomObject)
-    const durableIdMap = await fetchDurableIds(customNames, sfHost, sessionId)
+    const durableIdMap = await fetchDurableIds(customNames, sfHost, signal)
 
     return records.map((record) => {
       const flags = [
@@ -550,6 +565,7 @@ export async function queryProfileObjectPermissions(
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:object-permissions failed', { profileId, error })
     return []
   }
@@ -558,17 +574,17 @@ export async function queryProfileObjectPermissions(
 export async function queryProfileFieldPermissions(
   profileId: string,
   sfHost: string,
-  sessionId: string
+  signal?: AbortSignal
 ): Promise<SearchResult[]> {
   try {
-    const psId = await getPermissionSetId(profileId, sfHost, sessionId)
+    const psId = await getPermissionSetId(profileId, sfHost, signal)
     if (!psId) {
       logger.warn('profile:no-permission-set', { profileId })
       return []
     }
 
     const soql = `SELECT Id, SobjectType, Field, PermissionsRead, PermissionsEdit FROM FieldPermissions WHERE ParentId = '${psId}' ORDER BY SobjectType, Field ASC`
-    const records = await fetchQuery<SfFieldPermissionRecord>(soql, sfHost, sessionId)
+    const records = await fetchQuery<SfFieldPermissionRecord>(soql, sfHost, signal)
 
     logger.debug('profile:field-permissions', { profileId, count: records.length })
 
@@ -584,6 +600,7 @@ export async function queryProfileFieldPermissions(
       }
     })
   } catch (error) {
+    if (signal?.aborted) return []
     logger.error('profile:field-permissions failed', { profileId, error })
     return []
   }

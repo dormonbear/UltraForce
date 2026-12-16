@@ -111,16 +111,18 @@ export async function handlePageLayoutNavigation(
   }
 }
 
-export async function getCurrentRecordLayoutUrl(): Promise<{ objectApiName: string; url: string } | null> {
+export async function getCurrentRecordLayoutUrl(
+  signal?: AbortSignal
+): Promise<{ objectApiName: string; url: string } | null> {
   const { sfHost } = useSessionStore.getState()
   const { navigationMode } = useSettingsStore.getState()
   const { userLightningPreference } = useSessionStore.getState()
 
   const { objectApiName: fromUrlObject, recordId } = getCurrentRecordFromUrl()
   const objectApiName =
-    fromUrlObject || (recordId && sfHost ? await resolveObjectApiNameFromRecordFn(sfHost, recordId) : null)
+    fromUrlObject || (recordId && sfHost ? await resolveObjectApiNameFromRecordFn(sfHost, recordId, signal) : null)
   if (!sfHost || !objectApiName || !recordId) return null
-  const layoutInfo = await getCurrentRecordLayoutInfoFn(sfHost, objectApiName, recordId)
+  const layoutInfo = await getCurrentRecordLayoutInfoFn(sfHost, objectApiName, recordId, signal)
   if (!layoutInfo) return null
   // China (Alibaba) domains use the Lightning layout editor. / 中国（阿里云）域名使用 Lightning 布局编辑器。
   const useLightning = shouldUseLightning(navigationMode, userLightningPreference) || isChinaDomain(sfHost)

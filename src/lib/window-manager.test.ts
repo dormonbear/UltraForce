@@ -913,6 +913,7 @@ describe('UltraForceWindowManager', () => {
       await handler('test', ['ApexClass'], true, true)
 
       expect(mockSearchMetadata).toHaveBeenCalledWith('test', ['ApexClass'], TEST_HOST, {
+        signal: expect.any(AbortSignal),
         useFuzzy: true,
         hideManagedPackage: true
       })
@@ -1099,6 +1100,20 @@ describe('UltraForceWindowManager', () => {
       await oldSearch
 
       expect(instance.getState().searchResults).toEqual(newest)
+    })
+
+    it('ends pending custom search on session loss / 会话失效后结束等待中的自定义查询', async () => {
+      const instance = await UltraForceWindowManager.getInstance()
+      const manager = instance as unknown as SearchHandlers
+      const pending = deferred<Record<string, SearchResult[]>>()
+      mockSearchMetadata.mockReturnValueOnce(pending.promise)
+      const oldSearch = manager.handleSearch('old', ['ApexClass'], true, true)
+      useSessionStore.getState().setSession(null, false)
+      await manager.handleCustomSearch('SELECT Id FROM User', 'new', false, 'Name')
+      pending.resolve({ ApexClass: [] })
+      await oldSearch
+      expect(instance.getState().isLoading).toBe(false)
+      expect(instance.getState().searchError).toBe('Not connected to Salesforce. Please refresh the page.')
     })
 
     it('should preserve immediate no-host Setup feedback after an older metadata lookup resolves', async () => {

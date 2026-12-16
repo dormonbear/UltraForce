@@ -17,6 +17,7 @@ vi.mock('./auth', () => ({
 
 vi.mock('./metadata-cache', () => {
   const mockInstance = {
+    revision: () => 0,
     isFresh: vi.fn().mockReturnValue(false),
     get: vi.fn(),
     set: vi.fn(),

@@ -46,6 +46,8 @@ const RESULTS_LISTBOX_ID = 'ultraforce-results-listbox'
 interface SearchModalProps {
   onClose: () => void
   exitControl?: Ref<ExitAnimationControl>
+  onSearchPending?: () => void
+  onCancelSearch?: () => void
   onSearch: (query: string, selectedTypes: string[], useFuzzy: boolean, hideManagedPkg: boolean) => void
   onCustomSearch?: (
     soqlTemplate: string,
@@ -68,6 +70,8 @@ const SearchModal: React.FC<SearchModalProps> = ({
   onClose,
   exitControl,
   onSearch,
+  onSearchPending,
+  onCancelSearch,
   onCustomSearch,
   onSetupSearch,
   onResultClick,
@@ -313,54 +317,62 @@ const SearchModal: React.FC<SearchModalProps> = ({
     onSetupSearchRef.current = onSetupSearch
   }, [onSetupSearch])
 
+  const lastInputTime = useRef<number | null>(null)
   useEffect(() => {
-    if (pickerOpen) return
+    if (!isVisible || closing || pickerOpen || showSettings) return
     const searchQuery = parsedCommand.isCommand ? parsedCommand.query : query
-    const isSetupCommand = parsedCommand.isCommand && parsedCommand.command?.key === 'g'
-
-    // Setup shortcuts command (local, no API) - allow empty query and no session check
-    if (isSetupCommand) {
+    const command = parsedCommand.isCommand ? parsedCommand.command : null
+    if (command?.key === 'g') {
+      onSearchPending?.()
       onSetupSearchRef.current?.(searchQuery)
-      return
+      return onCancelSearch
     }
-
-    // Other commands require query and session
     if (!searchQuery.trim() || !hasSession) {
+      lastInputTime.current = null
       return
     }
 
-    // Check if this is a custom command
-    if (parsedCommand.isCommand && parsedCommand.command && isCustomCommand(parsedCommand.command)) {
-      const customCmd = parsedCommand.command
-      const debounceTimer = setTimeout(() => {
+    const custom = command && isCustomCommand(command) ? command : null
+    const types = parsedCommand.types || selectedTypes
+    if (!custom && (!settingsReady || !types.length)) return
+
+    // Respond sooner after a pause and batch rapid keystrokes. / 停顿后尽快响应，连续输入时合并查询。
+    const now = performance.now()
+    const delay = lastInputTime.current !== null && now - lastInputTime.current < 180 ? 300 : 180
+    lastInputTime.current = now
+    onSearchPending?.()
+    const timer = setTimeout(() => {
+      if (custom) {
         onCustomSearchRef.current?.(
-          customCmd.soql,
+          custom.soql,
           searchQuery,
-          customCmd.useToolingApi,
-          customCmd.nameField,
-          customCmd.descriptionFields
+          custom.useToolingApi,
+          custom.nameField,
+          custom.descriptionFields
         )
-      }, 300)
-      return () => clearTimeout(debounceTimer)
+      } else {
+        onSearchRef.current(searchQuery, types, fuzzySearch, hideManagedPackage)
+      }
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+      onCancelSearch?.()
     }
-
-    // Wait for settings store hydration before normal search (respect user's selected types)
-    if (!settingsReady) {
-      return
-    }
-
-    // Builtin command or normal search
-    const searchTypes = parsedCommand.types || selectedTypes
-    if (searchTypes.length === 0) {
-      return
-    }
-
-    const debounceTimer = setTimeout(() => {
-      onSearchRef.current(searchQuery, searchTypes, fuzzySearch, hideManagedPackage)
-    }, 300)
-
-    return () => clearTimeout(debounceTimer)
-  }, [pickerOpen, query, parsedCommand, selectedTypes, hasSession, fuzzySearch, hideManagedPackage, settingsReady])
+  }, [
+    isVisible,
+    closing,
+    pickerOpen,
+    showSettings,
+    query,
+    parsedCommand,
+    selectedTypes,
+    hasSession,
+    fuzzySearch,
+    hideManagedPackage,
+    settingsReady,
+    onSearchPending,
+    onCancelSearch
+  ])
 
   if (previousResults !== searchResults) {
     setPreviousResults(searchResults)
@@ -512,13 +524,13 @@ const SearchModal: React.FC<SearchModalProps> = ({
           recordActions[selectedRecordActionIndex].handler()
         } else if (extractedId && onIdNavigate) {
           onIdNavigate(extractedId)
-        } else if (visibleResults[selectedIndex]) {
+        } else if (showListbox && visibleResults[selectedIndex]) {
           onResultClick(visibleResults[selectedIndex])
         }
         break
 
       case 'Tab':
-        if (visibleResults[selectedIndex]) {
+        if (showListbox && visibleResults[selectedIndex]) {
           event.preventDefault()
           const completion = getAutocompleteQuery(visibleResults[selectedIndex], parsedCommand)
           if (completion !== undefined) setQuery(completion)

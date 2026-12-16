@@ -844,8 +844,24 @@ kbd {
   justify-content: center;
   padding: 40px;
   gap: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.78);
   font-size: 13px;
+}
+
+/* Keep short searches from flashing a spinner. / 避免短查询时加载指示器闪烁。 */
+@media (prefers-reduced-motion: no-preference) {
+  .loading-container {
+    animation: reveal-search-status 100ms ease-out 200ms backwards;
+  }
+}
+
+@keyframes reveal-search-status {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .spinner {

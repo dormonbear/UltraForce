@@ -162,7 +162,8 @@ describe('fetchMetadataFromAPI', () => {
     expect(results).toHaveLength(1)
     expect(mockSfRest).toHaveBeenCalledWith(
       'test.salesforce.com',
-      expect.stringContaining('/services/data/v62.0/tooling/query?q=')
+      expect.stringContaining('/services/data/v62.0/tooling/query?q='),
+      { signal: undefined }
     )
   })
 
@@ -182,7 +183,8 @@ describe('fetchMetadataFromAPI', () => {
     await fetchMetadataFromAPI('CustomObject', 'test.salesforce.com')
     expect(mockSfRest).toHaveBeenCalledWith(
       'test.salesforce.com',
-      expect.stringContaining('/services/data/v62.0/query?q=')
+      expect.stringContaining('/services/data/v62.0/query?q='),
+      { signal: undefined }
     )
   })
 
@@ -242,6 +244,7 @@ describe('getMetadataWithCache', () => {
 
   it('returns cached data when fresh', async () => {
     const mockCache = {
+      revision: () => 0,
       get: vi.fn().mockResolvedValue([{ Id: '001', Name: 'Cached' }]),
       set: vi.fn()
     }
@@ -254,6 +257,7 @@ describe('getMetadataWithCache', () => {
 
   it('fetches fresh when cache miss', async () => {
     const mockCache = {
+      revision: () => 0,
       get: vi.fn().mockResolvedValue(null),
       set: vi.fn()
     }
@@ -273,6 +277,7 @@ describe('getMetadataWithCache', () => {
 
   it('skips cache for realtime types (CustomLabel)', async () => {
     const mockCache = {
+      revision: () => 0,
       get: vi.fn().mockResolvedValue([{ Id: '001' }]),
       set: vi.fn()
     }
@@ -292,9 +297,8 @@ describe('getMetadataWithCache', () => {
 
   it('refreshes stale CustomObject cache that predates IsCustomSetting filtering', async () => {
     const mockCache = {
-      get: vi
-        .fn()
-        .mockResolvedValue([{ DurableId: '01I001', QualifiedApiName: 'Old_Setting__c', Label: 'Old Setting' }]),
+      revision: () => 0,
+      get: vi.fn().mockResolvedValue(null),
       set: vi.fn(),
       delete: vi.fn()
     }
@@ -311,7 +315,10 @@ describe('getMetadataWithCache', () => {
       data: [{ DurableId: '01I002', QualifiedApiName: 'Account', Label: 'Account', IsCustomSetting: false }],
       fromCache: false
     })
-    expect(mockCache.delete).toHaveBeenCalledWith('test.salesforce.com', 'CustomObject')
+    const validate = mockCache.get.mock.calls[0][3]
+    expect(validate([{ QualifiedApiName: 'Old_Setting__c' }])).toBe(false)
+    expect(validate(result.data)).toBe(true)
+    expect(mockCache.delete).not.toHaveBeenCalled()
     expect(mockCache.set).toHaveBeenCalled()
   })
 })

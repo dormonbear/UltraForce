@@ -52,7 +52,11 @@ export async function fetchRecordTypeId(
   }
 }
 
-export async function resolveObjectApiNameFromRecord(sfHost: string, recordId: string): Promise<string | null> {
+export async function resolveObjectApiNameFromRecord(
+  sfHost: string,
+  recordId: string,
+  signal?: AbortSignal
+): Promise<string | null> {
   const prefix = recordId.slice(0, 3)
   if (KEY_PREFIX_MAP[prefix]) {
     return KEY_PREFIX_MAP[prefix]
@@ -69,7 +73,8 @@ export async function resolveObjectApiNameFromRecord(sfHost: string, recordId: s
   try {
     const resp = await sfRest<{ sobjects?: Array<{ keyPrefix?: string; name?: string }> }>(
       sfHost,
-      `/services/data/v${API_VERSION}/sobjects/`
+      `/services/data/v${API_VERSION}/sobjects/`,
+      { signal }
     )
     if (resp?.sobjects) {
       if (!sobjectPrefixCache[hostKey]) {
@@ -84,12 +89,13 @@ export async function resolveObjectApiNameFromRecord(sfHost: string, recordId: s
     }
     return sobjectPrefixCache[hostKey]?.[prefix] || null
   } catch (error) {
+    if (signal?.aborted) return null
     logger.warn('Failed to resolve object from key prefix:', error)
     return null
   }
 }
 
-export async function getCurrentUserId(sfHost: string): Promise<string | null> {
+export async function getCurrentUserId(sfHost: string, signal?: AbortSignal): Promise<string | null> {
   const hostKey = sfHost
   if (currentUserIdCache[hostKey]) {
     return currentUserIdCache[hostKey]
@@ -103,7 +109,8 @@ export async function getCurrentUserId(sfHost: string): Promise<string | null> {
     const apex = encodeURIComponent('throw new System.TypeException(UserInfo.getUserId());')
     const resp = await sfRest<{ exceptionMessage?: string }>(
       sfHost,
-      `/services/data/v${API_VERSION}/tooling/executeAnonymous/?anonymousBody=${apex}`
+      `/services/data/v${API_VERSION}/tooling/executeAnonymous/?anonymousBody=${apex}`,
+      { signal }
     )
     const userId = resp?.exceptionMessage?.replace('System.TypeException: ', '')
     if (userId && userId.startsWith('005')) {
@@ -116,13 +123,13 @@ export async function getCurrentUserId(sfHost: string): Promise<string | null> {
   return null
 }
 
-export async function getCurrentUserProfileId(sfHost: string): Promise<string | null> {
+export async function getCurrentUserProfileId(sfHost: string, signal?: AbortSignal): Promise<string | null> {
   const hostKey = sfHost
   if (currentUserProfileIdCache[hostKey]) {
     return currentUserProfileIdCache[hostKey]
   }
 
-  const userId = await getCurrentUserId(sfHost)
+  const userId = await getCurrentUserId(sfHost, signal)
   if (!userId) {
     return null
   }
@@ -131,7 +138,8 @@ export async function getCurrentUserProfileId(sfHost: string): Promise<string | 
     const soql = encodeURIComponent(`SELECT ProfileId FROM User WHERE Id = '${userId}'`)
     const resp = await sfRest<{ records?: Array<{ ProfileId?: string }> }>(
       sfHost,
-      `/services/data/v${API_VERSION}/query/?q=${soql}`
+      `/services/data/v${API_VERSION}/query/?q=${soql}`,
+      { signal }
     )
     const profileId = resp?.records?.[0]?.ProfileId
     if (profileId) {
@@ -182,17 +190,20 @@ export async function getLayoutAssignment(
   sfHost: string,
   objectApiName: string,
   profileId: string,
-  recordTypeId: string | null
+  recordTypeId: string | null,
+  signal?: AbortSignal
 ): Promise<{ layoutId: string; objectDurableId: string } | null> {
   let objectDurableId: string | null = null
   try {
     const entityQuery = `SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName='${objectApiName}' LIMIT 1`
     const entityResp = await sfRest<{ records?: Array<{ DurableId?: string }> }>(
       sfHost,
-      `/services/data/v${API_VERSION}/tooling/query/?q=${encodeURIComponent(entityQuery)}`
+      `/services/data/v${API_VERSION}/tooling/query/?q=${encodeURIComponent(entityQuery)}`,
+      { signal }
     )
     objectDurableId = entityResp?.records?.[0]?.DurableId || null
   } catch (error) {
+    if (signal?.aborted) return null
     logger.warn('EntityDefinition query failed:', error)
   }
 
@@ -211,13 +222,15 @@ export async function getLayoutAssignment(
     try {
       const resp = await sfRest<{ records?: Array<{ LayoutId?: string }> }>(
         sfHost,
-        `/services/data/v${API_VERSION}/tooling/query/?q=${encodeURIComponent(q)}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${encodeURIComponent(q)}`,
+        { signal }
       )
       const layoutId = resp?.records?.[0]?.LayoutId
       if (layoutId) {
         return { layoutId, objectDurableId }
       }
     } catch (error) {
+      if (signal?.aborted) return null
       logger.warn('ProfileLayout query failed:', error)
     }
   }
@@ -279,26 +292,29 @@ export async function handleRecordTypeNavigation(
 export async function getCurrentRecordLayoutInfo(
   sfHost: string,
   objectApiName: string,
-  recordId: string
+  recordId: string,
+  signal?: AbortSignal
 ): Promise<{ objectApiName: string; objectDurableId: string; layoutId: string; recordId: string } | null> {
   try {
     let recordTypeId: string | null = null
     try {
       const record = await sfRest<{ RecordTypeId?: string }>(
         sfHost,
-        `/services/data/v${API_VERSION}/sobjects/${objectApiName}/${recordId}?fields=RecordTypeId`
+        `/services/data/v${API_VERSION}/sobjects/${objectApiName}/${recordId}?fields=RecordTypeId`,
+        { signal }
       )
       recordTypeId = record?.RecordTypeId || null
     } catch {
       // Record may not have RecordType field
     }
 
-    const profileId = await getCurrentUserProfileId(sfHost)
+    if (signal?.aborted) return null
+    const profileId = await getCurrentUserProfileId(sfHost, signal)
     if (!profileId) {
       return null
     }
 
-    const layoutResult = await getLayoutAssignment(sfHost, objectApiName, profileId, recordTypeId)
+    const layoutResult = await getLayoutAssignment(sfHost, objectApiName, profileId, recordTypeId, signal)
     if (!layoutResult) {
       return null
     }
@@ -310,6 +326,7 @@ export async function getCurrentRecordLayoutInfo(
       recordId
     }
   } catch (error) {
+    if (signal?.aborted) return null
     logger.warn('Failed to resolve current record layout:', error)
     return null
   }

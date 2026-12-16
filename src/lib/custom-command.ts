@@ -9,6 +9,7 @@ import { parseSearchQuery } from './fuzzy-search'
 import { fetchAllPages } from './metadata-fetcher'
 
 export interface CustomCommandOptions {
+  signal?: AbortSignal
   soqlTemplate: string
   searchQuery: string
   useToolingApi: boolean
@@ -48,7 +49,7 @@ export async function executeCustomCommand(options: CustomCommandOptions, sfHost
   logger.debug('custom-command:execute', { soql, api: apiPath })
 
   try {
-    const records = await fetchAllPages(apiHost, queryPath, { maxRecords: 100 })
+    const records = await fetchAllPages(apiHost, queryPath, { maxRecords: 100, signal: options.signal })
     logger.debug('custom-command:result', { count: records.length, ms: Date.now() - start })
 
     let results: SearchResult[] = records.map((record) => ({
@@ -74,6 +75,7 @@ export async function executeCustomCommand(options: CustomCommandOptions, sfHost
 
     return results
   } catch (error: unknown) {
+    if (options.signal?.aborted) return []
     const message = error instanceof Error ? error.message : String(error)
     logger.error('custom-command:error', { soql, error: message })
     throw new Error(formatCustomCommandError(message))

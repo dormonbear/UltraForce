@@ -198,7 +198,7 @@ describe('queryProfileUsers', () => {
       done: true
     })
 
-    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('User')
     expect(results[0].name).toBe('John Doe')
@@ -214,7 +214,7 @@ describe('queryProfileUsers', () => {
       done: true
     })
 
-    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com')
     expect(results[0].description).toContain('Active')
     expect(results[1].description).toContain('Inactive')
   })
@@ -222,7 +222,7 @@ describe('queryProfileUsers', () => {
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
 
-    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileUsers('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -252,7 +252,7 @@ describe('queryProfileObjectPermissions', () => {
       done: true
     })
 
-    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('ObjectPermission')
     expect(results[0].name).toBe('Account')
@@ -263,7 +263,7 @@ describe('queryProfileObjectPermissions', () => {
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 
@@ -289,7 +289,7 @@ describe('queryProfileObjectPermissions', () => {
       done: true
     })
 
-    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].metadata.objectRef).toBe('01I000000000ABC')
   })
@@ -312,7 +312,7 @@ describe('queryProfileObjectPermissions', () => {
       done: true
     })
 
-    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileObjectPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].metadata.objectRef).toBe('Account')
   })
@@ -340,7 +340,7 @@ describe('queryProfileFieldPermissions', () => {
       done: true
     })
 
-    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('FieldPermission')
     expect(results[0].name).toBe('Account.Industry')
@@ -349,13 +349,13 @@ describe('queryProfileFieldPermissions', () => {
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 
   it('should return empty array when no PermissionSet found', async () => {
     mockSfRest.mockResolvedValueOnce({ records: [], done: true })
-    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileFieldPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -370,7 +370,7 @@ describe('queryProfileCustomPermissions', () => {
   it('should return SearchResult[] with type CustomPermissionAccess', async () => {
     mockSetupEntityAccessFlow([{ Id: 'cp001', DeveloperName: 'CanAccessFeatureX', Description: 'Access Feature X' }])
 
-    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('CustomPermissionAccess')
     expect(results[0].name).toBe('CanAccessFeatureX')
@@ -381,13 +381,13 @@ describe('queryProfileCustomPermissions', () => {
     mockSfRest.mockResolvedValueOnce({ records: [{ Id: '0PS001' }], done: true })
     mockSfRest.mockResolvedValueOnce({ records: [], done: true })
 
-    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileCustomPermissions('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -402,7 +402,7 @@ describe('queryProfileApexClassAccess', () => {
   it('should return SearchResult[] with type ApexClassAccess', async () => {
     mockSetupEntityAccessFlow([{ Id: 'ac001', Name: 'WeatherService', NamespacePrefix: null }])
 
-    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('ApexClassAccess')
     expect(results[0].name).toBe('WeatherService')
@@ -411,20 +411,20 @@ describe('queryProfileApexClassAccess', () => {
   it('should include namespace prefix in name', async () => {
     mockSetupEntityAccessFlow([{ Id: 'ac002', Name: 'SomeClass', NamespacePrefix: 'myns' }])
 
-    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results[0].name).toBe('myns.SomeClass')
     expect(results[0].description).toContain('myns')
   })
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 
   it('should return empty array when no PermissionSet found', async () => {
     mockSfRest.mockResolvedValueOnce({ records: [], done: true })
-    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileApexClassAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -439,7 +439,7 @@ describe('queryProfileVFPageAccess', () => {
   it('should return SearchResult[] with type VFPageAccess', async () => {
     mockSetupEntityAccessFlow([{ Id: 'vf001', Name: 'MyVisualforcePage', NamespacePrefix: null }])
 
-    const results = await queryProfileVFPageAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileVFPageAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('VFPageAccess')
     expect(results[0].name).toBe('MyVisualforcePage')
@@ -447,7 +447,7 @@ describe('queryProfileVFPageAccess', () => {
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileVFPageAccess('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileVFPageAccess('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -462,7 +462,7 @@ describe('queryProfileConnectedApps', () => {
   it('should return SearchResult[] with type ConnectedAppAccess', async () => {
     mockSetupEntityAccessFlow([{ Id: 'ca001', Name: 'My Connected App' }])
 
-    const results = await queryProfileConnectedApps('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileConnectedApps('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('ConnectedAppAccess')
     expect(results[0].name).toBe('My Connected App')
@@ -470,7 +470,7 @@ describe('queryProfileConnectedApps', () => {
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileConnectedApps('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileConnectedApps('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })
@@ -485,7 +485,7 @@ describe('queryProfileAssignedApps', () => {
   it('should return SearchResult[] with type AssignedAppAccess', async () => {
     mockSetupEntityAccessFlow([{ Id: 'aa001', Label: 'Sales Console', Name: 'SalesConsole', Type: 'Standard' }])
 
-    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com')
     expect(results).toHaveLength(1)
     expect(results[0].type).toBe('AssignedAppAccess')
     expect(results[0].name).toBe('Sales Console')
@@ -495,13 +495,13 @@ describe('queryProfileAssignedApps', () => {
   it('should use Name when Label is missing', async () => {
     mockSetupEntityAccessFlow([{ Id: 'aa002', Label: null, Name: 'FallbackName', Type: 'Custom' }])
 
-    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com')
     expect(results[0].name).toBe('FallbackName')
   })
 
   it('should return empty array on error', async () => {
     mockSfRest.mockRejectedValueOnce(new Error('Network error'))
-    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com', 'session-key')
+    const results = await queryProfileAssignedApps('00e000000000001', 'test.my.salesforce.com')
     expect(results).toEqual([])
   })
 })

@@ -6,6 +6,10 @@ import { searchSalesforceMetadata } from './search-orchestrator'
 import { sfRest } from './auth'
 
 const host = 'qa.my.salesforce.com'
+let notify: Parameters<typeof chrome.storage.onChanged.addListener>[0]
+chrome.storage.onChanged.addListener = vi.fn((listener) => {
+  notify = listener
+}) as typeof chrome.storage.onChanged.addListener
 const cache = MetadataCache.getInstance()
 const rest = vi.mocked(sfRest)
 vi.mock('./auth', () => ({
@@ -120,4 +124,76 @@ it('discards an in-flight refresh after clearing / 清理后丢弃进行中的�
   await vi.advanceTimersByTimeAsync(0)
   expect(hasSearchIndex('ApexClass', host)).toBe(false)
   expect(store).toEqual({})
+})
+
+it('does not overwrite a concurrent cache fill / 不覆盖另一标签页先完成的缓存写入', async () => {
+  const key = 'metadata_' + host + '_ApexClass'
+  const current = {
+    orgId: host,
+    metadataType: 'ApexClass',
+    timestamp: Date.now(),
+    version: CACHE_CONFIG.VERSION,
+    writeId: 'other',
+    data: rows('Other')
+  }
+  rest.mockImplementationOnce(async () => {
+    store[key] = current
+    notify({ [key]: { newValue: current } }, 'local')
+    return { records: rows('Late') }
+  })
+  await load()
+  expect(names()).toEqual(['Other'])
+  expect(chrome.storage.local.set).not.toHaveBeenCalled()
+})
+
+it('detects same-millisecond changes without evicting unrelated indexes / 识别同毫秒写入并保留无关索引', async () => {
+  rest.mockResolvedValue({ records: rows('First') })
+  await load()
+  const key = 'metadata_' + host + '_ApexClass'
+  const initial = store[key] as Record<string, unknown>
+  notify({ [key]: { newValue: initial } }, 'local')
+  notify({ ['metadata_' + host + '_Flow']: { newValue: { orgId: host, metadataType: 'Flow' } } }, 'local')
+  expect(cache.isFresh(host, 'ApexClass')).toBe(true)
+  store[key] = { ...initial, writeId: 'different', data: rows('Second') }
+  notify({ [key]: { newValue: store[key] } }, 'local')
+  expect(cache.isFresh(host, 'ApexClass')).toBe(false)
+  await load()
+  expect(names()).toEqual(['Second'])
+  expect(rest).toHaveBeenCalledOnce()
+})
+
+it('cancels only the caller and shares the field build / 仅取消调用者并共享字段索引构建', async () => {
+  const controller = new AbortController()
+  rest.mockImplementationOnce(async () => {
+    controller.abort()
+    return { records: [{ Id: '1', Label: 'Name', QualifiedApiName: 'Name', DataType: 'Text' }] }
+  })
+  const [old, current] = await Promise.all([
+    searchSalesforceMetadata('Account.N', ['CustomField'], host, { signal: controller.signal }),
+    searchSalesforceMetadata('Account.Name', ['CustomField'], host)
+  ])
+  expect(old).toEqual({})
+  expect(current.CustomField[0]?.name).toEqual('Name')
+  expect(rest).toHaveBeenCalledOnce()
+  expect(rest.mock.calls[0][2]?.signal).toBeUndefined()
+})
+
+it('stops pagination after cancellation / 取消后不继续请求下一页', async () => {
+  const controller = new AbortController()
+  rest.mockImplementationOnce(async (_host, _path, options) => {
+    expect(options?.signal).toBe(controller.signal)
+    controller.abort()
+    return { records: rows('Late'), nextRecordsUrl: '/next' }
+  })
+  expect(await searchSalesforceMetadata('Sales', ['Queue'], host, { signal: controller.signal })).toEqual({})
+  expect(rest).toHaveBeenCalledOnce()
+})
+
+it('keeps oversized results searchable in memory / 超出缓存预算的结果仍可在内存中搜索', async () => {
+  rest.mockResolvedValue({ records: [{ Id: '1', Name: 'BigService', Description: '大'.repeat(2000000) }] })
+  await load()
+  await load()
+  expect(names()).toEqual(['BigService'])
+  expect(rest).toHaveBeenCalledOnce()
+  expect(chrome.storage.local.set).not.toHaveBeenCalled()
 })

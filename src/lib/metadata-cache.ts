@@ -1,3 +1,4 @@
+import { clearSearchIndex } from './fuzzy-search'
 import { logger } from './logger'
 import {
   metadataCacheKey as buildCacheKey,
@@ -32,22 +33,11 @@ interface CacheItem {
   version: string
   orgId: string
   metadataType: string
-  hash: string
+  writeId?: string
 }
 
 function getCacheKey(orgId: string, metadataType: string): string {
   return buildCacheKey(orgId, metadataType)
-}
-
-function generateDataHash(data: Record<string, unknown>[]): string {
-  const str = JSON.stringify(data.map((item) => ({ id: item.Id, name: item.Name })))
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i)
-    hash = (hash << 5) - hash + char
-    hash = hash & hash
-  }
-  return hash.toString(16)
 }
 
 export class MetadataCache {
@@ -55,6 +45,12 @@ export class MetadataCache {
   private refreshes = new Map<string, symbol>()
   private timestamps = new Map<string, number>()
   private generation = 0
+  private revisions = new Map<string, number>()
+  private localWrites = new Map<string, string>()
+
+  revision(orgId: string, metadataType: string): number {
+    return this.revisions.get(getCacheKey(orgId, metadataType)) ?? 0
+  }
 
   get epoch() {
     return this.generation
@@ -73,10 +69,17 @@ export class MetadataCache {
       if (area !== 'local') return
       for (const [key, change] of Object.entries(changes)) {
         if (!key.startsWith('metadata_')) continue
-        if (!change.newValue || (change.newValue as CacheItem).timestamp !== this.timestamps.get(key)) {
-          this.timestamps.delete(key)
-          this.refreshes.delete(key)
+        // A timestamp alone cannot distinguish simultaneous writes. / 仅凭时间戳无法区分同时写入的缓存。
+        const item = change.newValue as CacheItem | undefined
+        if (item?.writeId && item.writeId === this.localWrites.get(key)) continue
+        const source = item ?? (change.oldValue as CacheItem | undefined)
+        if (source?.orgId && source.metadataType && getCacheKey(source.orgId, source.metadataType) === key) {
+          clearSearchIndex(source.metadataType, source.orgId)
         }
+        this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
+        this.timestamps.delete(key)
+        this.refreshes.delete(key)
+        this.localWrites.delete(key)
       }
     })
   }
@@ -91,23 +94,31 @@ export class MetadataCache {
   async get(
     orgId: string,
     metadataType: string,
-    refresh?: (current: () => boolean) => Promise<void>
+    refresh?: (current: () => boolean) => Promise<void>,
+    validate?: (data: Record<string, unknown>[]) => boolean
   ): Promise<Record<string, unknown>[] | null> {
     try {
       const key = getCacheKey(orgId, metadataType)
+      const revision = this.revision(orgId, metadataType)
+      const epoch = this.epoch
       const cacheItem = await storageGet<CacheItem>(key)
+      if (epoch !== this.epoch || revision !== this.revision(orgId, metadataType)) return null
 
       if (!cacheItem) return null
 
-      if (cacheItem.version !== CACHE_CONFIG.VERSION) {
-        await this.delete(orgId, metadataType)
-        return null
-      }
-
       const age = Date.now() - cacheItem.timestamp
-
-      if (!Number.isFinite(age) || age < 0 || age > CACHE_CONFIG.TTL) {
-        await this.delete(orgId, metadataType)
+      if (
+        cacheItem.version !== CACHE_CONFIG.VERSION ||
+        !Number.isFinite(age) ||
+        age < 0 ||
+        age > CACHE_CONFIG.TTL ||
+        !Array.isArray(cacheItem.data) ||
+        (validate && !validate(cacheItem.data))
+      ) {
+        // Replace invalid data in one write when a loader owns the miss. / 有加载器时通过一次写入直接替换失效数据。
+        this.timestamps.delete(key)
+        this.refreshes.delete(key)
+        if (!refresh) await this.delete(orgId, metadataType)
         return null
       }
 
@@ -124,52 +135,42 @@ export class MetadataCache {
   }
 
   async set(orgId: string, metadataType: string, data: Record<string, unknown>[]): Promise<void> {
+    const key = getCacheKey(orgId, metadataType)
+    const epoch = this.epoch
+    const writeId = crypto.randomUUID()
+    const item: CacheItem = {
+      data: metadataType === 'CustomLabel' ? data.map(({ Value: _Value, ...rest }) => rest) : data,
+      timestamp: Date.now(),
+      version: CACHE_CONFIG.VERSION,
+      orgId,
+      metadataType,
+      writeId
+    }
+    this.localWrites.set(key, writeId)
+    const current = () => epoch === this.epoch && this.localWrites.get(key) === writeId
     try {
-      const key = getCacheKey(orgId, metadataType)
-
-      // For CustomLabel, strip Value field to reduce storage size
-      const cacheData =
-        metadataType === 'CustomLabel' ? data.map(({ Value: _Value, ...rest }: Record<string, unknown>) => rest) : data
-
-      const cacheItem: CacheItem = {
-        data: cacheData,
-        timestamp: Date.now(),
-        version: CACHE_CONFIG.VERSION,
-        orgId,
-        metadataType,
-        hash: generateDataHash(data)
+      // Keep oversized results in memory without evicting other entries. / 超大结果仅保留在内存中，避免挤出其他缓存。
+      if (new Blob([JSON.stringify(item)]).size > CACHE_CONFIG.MAX_CACHE_SIZE) {
+        this.timestamps.set(key, item.timestamp)
+        return
       }
-
-      await storageSet(key, cacheItem)
-      this.timestamps.set(key, cacheItem.timestamp)
-      await this.cleanupIfNeeded()
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      if (errorMessage.includes('quota') || errorMessage.includes('QUOTA')) {
-        logger.warn('cache:quota-exceeded', { orgId, metadataType })
+      try {
+        await storageSet(key, item)
+      } catch (error) {
+        if (!/quota/i.test(String(error))) throw error
         await this.cleanupForQuota()
-        try {
-          const key = getCacheKey(orgId, metadataType)
-          const cacheData =
-            metadataType === 'CustomLabel'
-              ? data.map(({ Value: _Value, ...rest }: Record<string, unknown>) => rest)
-              : data
-          const cacheItem: CacheItem = {
-            data: cacheData,
-            timestamp: Date.now(),
-            version: CACHE_CONFIG.VERSION,
-            orgId,
-            metadataType,
-            hash: generateDataHash(data)
-          }
-          await storageSet(key, cacheItem)
-          this.timestamps.set(key, cacheItem.timestamp)
-        } catch (retryError) {
-          logger.error('cache:set-retry-failed', { orgId, metadataType, error: retryError })
-        }
-      } else {
-        logger.error('cache:set', { orgId, metadataType, error })
+        if (!current()) return
+        await storageSet(key, item)
       }
+      if (!current()) return
+      this.timestamps.set(key, item.timestamp)
+      await this.cleanupIfNeeded(key)
+    } catch (error) {
+      if (current()) {
+        this.localWrites.delete(key)
+        this.timestamps.delete(key)
+      }
+      logger.error('cache:set', { orgId, metadataType, error })
     }
   }
 
@@ -202,6 +203,8 @@ export class MetadataCache {
 
   async clear(): Promise<void> {
     this.generation++
+    this.localWrites.clear()
+    this.revisions.clear()
     this.timestamps.clear()
     this.refreshes.clear()
     try {
@@ -271,7 +274,7 @@ export class MetadataCache {
     }, 1000)
   }
 
-  private async cleanupIfNeeded(): Promise<void> {
+  private async cleanupIfNeeded(writtenKey: string): Promise<void> {
     try {
       const stats = await this.getStats()
       if (stats.totalSize <= CACHE_CONFIG.MAX_CACHE_SIZE) return
@@ -281,6 +284,7 @@ export class MetadataCache {
 
       for (const entry of sortedEntries) {
         if (currentSize <= CACHE_CONFIG.MAX_CACHE_SIZE * 0.8) break
+        if (entry.key === writtenKey) continue
         await storageRemove(entry.key)
         currentSize -= entry.size
       }
