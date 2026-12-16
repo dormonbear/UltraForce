@@ -2,6 +2,7 @@ import { clearSearchIndex } from './fuzzy-search'
 import { logger } from './logger'
 import {
   metadataCacheKey as buildCacheKey,
+  onStorageChanged,
   storageGet,
   storageSet,
   storageRemove,
@@ -70,7 +71,7 @@ export class MetadataCache {
   }
 
   private constructor() {
-    chrome.storage.onChanged?.addListener((changes, area) => {
+    onStorageChanged((changes, area) => {
       if (area !== 'local') return
       for (const [key, change] of Object.entries(changes)) {
         if (!key.startsWith('metadata_')) continue

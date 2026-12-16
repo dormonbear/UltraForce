@@ -1,3 +1,9 @@
+## Ego UI checks / Ego 界面验证
+
+Install Ego Lite and run `pnpm test:ui` or `pnpm test:e2e`. The runner serves the built search script on a random loopback URL, using synthetic browser APIs and no Salesforce login. It verifies search, pinning, theme, privacy defaults, retention, command editing, SOQL validation and keyboard dismissal. Keep this fixture outside the production build. Use `pnpm test:extension` for the separate Chromium integration suite covering extension installation, worker traffic, real cookie APIs and account isolation. CI uses that suite on Linux and Windows.
+
+安装 Ego Lite 后运行 `pnpm test:ui` 或 `pnpm test:e2e`。测试在随机本机地址加载构建后的搜索脚本，模拟浏览器接口，无需登录 Salesforce。验证范围包括搜索、收藏、主题、隐私默认值、保留期、命令编辑、SOQL 校验和键盘关闭。测试页面不进入正式构建。使用 `pnpm test:extension` 运行独立的 Chromium 集成测试，覆盖扩展安装、后台请求、浏览器 Cookie 接口和账号隔离。CI 在 Linux 和 Windows 上运行这套测试。
+
 # UltraForce E2E Test Guide
 
 ## Test Environment

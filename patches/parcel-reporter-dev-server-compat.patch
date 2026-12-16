@@ -1,0 +1,12 @@
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -18,7 +18,7 @@
+   "source": "src/ServerReporter.js",
+   "engines": {
+     "node": ">= 16.0.0",
+-    "parcel": "^2.16.4"
++    "parcel": "2.9.3 || ^2.16.4"
+   },
+   "targets": {
+     "main": {

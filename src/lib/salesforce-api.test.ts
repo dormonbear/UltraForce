@@ -117,7 +117,11 @@ const TEST_HOST = 'myorg.my.salesforce.com'
 const TEST_SESSION = { key: 'test-session-key-12345', hostname: TEST_HOST }
 
 // Mock global fetch for fetchAllPages
-const mockFetch = vi.fn()
+const mockFetch = vi.hoisted(() => vi.fn())
+vi.mock('./secure-read', async (original) => ({
+  ...(await original<typeof import('./secure-read')>()),
+  salesforceRead: mockFetch
+}))
 
 describe('salesforce-api', () => {
   beforeEach(() => {

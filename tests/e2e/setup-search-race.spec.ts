@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { chromium, type Route } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +8,7 @@ import { SettingsPage } from './pages/settings.page'
 import { waitForContentScript } from './helpers/content-script'
 
 const baseUrl = 'https://race.my.salesforce.com'
+const prefix = 'uf2_' + createHash('sha256').update('race.my.salesforce.com\nsynthetic-session').digest('hex') + '_'
 const recordPath = '/lightning/r/Account/001000000000001AAA/view'
 const apiPattern = '**/services/data/**'
 
@@ -76,7 +78,7 @@ async function respondWithResult(route: Route) {
 test('newer Setup search survives an older custom response', async ({ extensionPage: page }) => {
   const entered = gate()
   const response = gate()
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     if (!decodeURIComponent(route.request().url()).includes('RaceResult__c')) return route.fallback()
     entered.release()
     await response.promise
@@ -84,9 +86,9 @@ test('newer Setup search survives an older custom response', async ({ extensionP
   })
   try {
     const input = page.locator('[data-ultraforce-input]')
-    const cancelled = page.waitForEvent('requestfailed', (request) =>
-      decodeURIComponent(request.url()).includes('RaceResult__c')
-    )
+    const cancelled = page
+      .context()
+      .waitForEvent('requestfailed', (request) => decodeURIComponent(request.url()).includes('RaceResult__c'))
     await input.fill(':race old')
     await entered.promise
     await input.fill('')
@@ -110,7 +112,7 @@ test('newer Setup search survives an older custom response', async ({ extensionP
 test('newer custom search survives an older Setup layout response', async ({ extensionPage: page }) => {
   const entered = gate()
   const response = gate()
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     if (route.request().url().includes('/sobjects/Account/')) {
       entered.release()
       await response.promise
@@ -126,7 +128,9 @@ test('newer custom search survives an older Setup layout response', async ({ ext
     // triggering the modal's separate record-context initialization request.
     await page.evaluate((pathname) => history.pushState({}, '', pathname), recordPath)
     const input = page.locator('[data-ultraforce-input]')
-    const cancelled = page.waitForEvent('requestfailed', (request) => request.url().includes('/sobjects/Account/'))
+    const cancelled = page
+      .context()
+      .waitForEvent('requestfailed', (request) => request.url().includes('/sobjects/Account/'))
     await input.fill(':g debug')
     await entered.promise
     await input.fill('')
@@ -151,7 +155,7 @@ test('mixed field and group searches use two bounded queries / 混合搜索字�
   extensionPage: page
 }) => {
   const requests: string[] = []
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const query = new URL(route.request().url()).searchParams.get('q') || ''
     if (!query.includes('FROM Group') || query.endsWith('LIMIT 1')) return route.fallback()
     requests.push(query)
@@ -179,7 +183,7 @@ test('refreshes stale search results in the same tab / 在同一标签页刷新�
   extensionContext
 }) => {
   const worker = extensionContext.serviceWorkers()[0]
-  const key = 'metadata_race.my.salesforce.com_Profile'
+  const key = prefix + 'metadata_race.my.salesforce.com_Profile'
   await worker.evaluate(async (key) => {
     await chrome.storage.local.set({
       [key]: {
@@ -192,7 +196,7 @@ test('refreshes stale search results in the same tab / 在同一标签页刷新�
     })
   }, key)
   let count = 0
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const query = new URL(route.request().url()).searchParams.get('q') || ''
     if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
     count++
@@ -217,7 +221,7 @@ test('refreshes stale search results in the same tab / 在同一标签页刷新�
 
 test('blocks stale selection during a pending search / 等待搜索时禁止选择旧结果', async ({ extensionPage: page }) => {
   const response = gate()
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const query = new URL(route.request().url()).searchParams.get('q') || ''
     if (!query.includes('RaceResult__c')) return route.fallback()
     if (query.includes('Second')) await response.promise
@@ -228,8 +232,8 @@ test('blocks stale selection during a pending search / 等待搜索时禁止选�
   try {
     await input.fill(':race First')
     await expect(items).toHaveCount(1)
-    const started = page.waitForRequest((r) => r.url().includes('Second'))
-    const cancelled = page.waitForEvent('requestfailed', (r) => r.url().includes('Second'))
+    const started = page.context().waitForEvent('request', (r) => r.url().includes('Second'))
+    const cancelled = page.context().waitForEvent('requestfailed', (r) => r.url().includes('Second'))
     await input.fill('Second')
     await expect(items).toHaveCount(0)
     await expect(page.locator('.loading-container')).toContainText('Searching...')
@@ -251,18 +255,19 @@ test('uses the newer index from another tab / 使用另一标签页更新的索�
   const response = gate()
   const entered = gate()
   const other = await extensionContext.newPage()
-  for (const tab of [page, other]) {
-    await tab.route(apiPattern, async (route) => {
-      const query = new URL(route.request().url()).searchParams.get('q') || ''
-      if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
-      if (tab === page) {
-        entered.release()
-        await response.promise
-      }
-      const Name = tab === page ? 'Review Old' : 'Review New'
-      await route.fulfill({ json: { done: true, records: [{ Id: '00e000000000001AAA', Name }] } })
-    })
-  }
+  let firstRequest = true
+  await extensionContext.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
+    const first = firstRequest
+    firstRequest = false
+    if (first) {
+      entered.release()
+      await response.promise
+    }
+    const Name = first ? 'Review Old' : 'Review New'
+    await route.fulfill({ json: { done: true, records: [{ Id: '00e000000000001AAA', Name }] } })
+  })
   try {
     await page.locator('[data-ultraforce-input]').fill(':p Review')
     await entered.promise
@@ -283,7 +288,7 @@ test('uses the newer index from another tab / 使用另一标签页更新的索�
 
 test('keeps oversized profiles searchable / 超出缓存预算时仍可搜索简档', async ({ extensionPage: page }) => {
   let count = 0
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const query = new URL(route.request().url()).searchParams.get('q') || ''
     if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
     count++
@@ -308,7 +313,7 @@ test('ranks initials and navigates virtual matches / 简称搜索与虚拟列表
     Id: 'p' + i,
     Name: 'Review Team ' + String(i).padStart(3, '0')
   }))
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const query = new URL(route.request().url()).searchParams.get('q') || ''
     if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
     await route.fulfill({ json: { done: true, records } })
@@ -343,7 +348,7 @@ test('reuses hot field indexes and reloads evicted objects / 保留常用字段�
   extensionPage: page
 }) => {
   const requests: string[] = []
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q') || ''
     const object = q.match(/FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '(Object\d+)'/)?.[1]
     if (!object) return route.fallback()
@@ -374,7 +379,7 @@ test('personalizes scoped results and replays local searches / 范围内排序�
   extensionPage: page,
   extensionContext
 }) => {
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q') || ''
     if (!q.includes('FROM Profile ORDER BY')) return route.fallback()
     await route.fulfill({
@@ -459,7 +464,7 @@ test('previews objects, manages groups and maintains org settings / 对象预览
     Label: 'Account ' + i,
     DurableId: '01I00000000000' + i
   }))
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q') || ''
     if (!q.includes('FROM EntityDefinition')) return route.fallback()
     await route.fulfill({ json: { done: true, records } })
@@ -536,9 +541,11 @@ test('merges simultaneous searches and honors disabling in another tab / 合并�
   const inputs = pages.map((p) => p.locator('[data-ultraforce-input]'))
   await Promise.all(
     pages.map(async (p, i) => {
-      await p.route(apiPattern, async (route) =>
-        route.fulfill({ json: { done: true, records: [{ Id: 'p1', Name: 'WarmupProfile' }] } })
-      )
+      await p
+        .context()
+        .route(apiPattern, async (route) =>
+          route.fulfill({ json: { done: true, records: [{ Id: 'p1', Name: 'WarmupProfile' }] } })
+        )
       await inputs[i].fill(i ? ':p Warmup' : ':p Warm')
       await expect(p.locator('.result-name').first()).toHaveText('WarmupProfile')
     })
@@ -546,10 +553,10 @@ test('merges simultaneous searches and honors disabling in another tab / 合并�
   await Promise.all(inputs.map((input) => input.press('Enter')))
   const worker = extensionContext.serviceWorkers()[0]
   const read = () =>
-    worker.evaluate(async () => {
-      const key = 'ultraforce_queries__race.my.salesforce.com'
+    worker.evaluate(async (prefix) => {
+      const key = prefix + 'ultraforce_queries__race.my.salesforce.com'
       return (await chrome.storage.local.get(key))[key]
-    })
+    }, prefix)
   await expect.poll(read).toHaveLength(2)
   await expect(extensionPage.locator('[data-ultraforce-modal]')).toHaveCount(0)
   await extensionPage.bringToFront()
@@ -567,13 +574,13 @@ test('recovers old pins and distinguishes identical ids / 恢复旧收藏并区�
   extensionContext,
   extensionPage: page
 }) => {
-  const key = 'ultraforce_favorites__race.my.salesforce.com'
+  const key = prefix + 'ultraforce_favorites__race.my.salesforce.com'
   await extensionContext.serviceWorkers()[0].evaluate(async (key) => {
     await chrome.storage.local.set({
       [key]: { items: [{ name: 'Legacy', type: 'ApexClass', url: '', id: 'shared', pinnedAt: Date.now() }] }
     })
   }, key)
-  await page.route(apiPattern, async (route) => {
+  await page.context().route(apiPattern, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q') || ''
     if (!q.includes('FROM Profile ORDER BY')) return route.fallback()
     await route.fulfill({ json: { done: true, records: [{ Id: 'shared', Name: 'Second' }] } })

@@ -79,6 +79,7 @@ Oxfmt 规定不使用分号、使用单引号、不保留尾随逗号，行宽�
 | `src/lib/` | Search, API, caching, and parsing / 搜索、API、缓存和解析 |
 | `src/stores/` | Zustand stores / Zustand 状态存储 |
 | `src/types/` | TypeScript types / TypeScript 类型 |
+| `tests/ego/` | Ego UI verification via `pnpm test:ui` / 通过 `pnpm test:ui` 使用 Ego 验证界面 |
 | `tests/e2e/` | Playwright end-to-end tests / Playwright 端到端测试 |
 
 - `src/lib/window-manager.ts` mounts the React UI into Shadow DOM. / 将 React 界面挂载到 Shadow DOM。
@@ -132,9 +133,9 @@ On Linux, you may need to use `pnpm exec playwright install --with-deps chromium
 
 在 Linux 上，可能需要像 Ubuntu CI 一样，用 `pnpm exec playwright install --with-deps chromium` 替换第一条命令，以安装 Chromium 所需的系统依赖。
 
-To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:e2e`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
+To run the full suite with local Salesforce fixtures, set `UF_SYNTHETIC=1` before running `pnpm test:extension`. The shared fixture intercepts network requests in an isolated Chromium profile. To select another authenticated test org for live tests, unset `UF_SYNTHETIC` and set `UF_TEST_ORG` to its CLI alias.
 
-如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:e2e`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
+如需使用本地 Salesforce 模拟数据运行完整套件，请先设置 `UF_SYNTHETIC=1`，再运行 `pnpm test:extension`。共享夹具会在隔离的 Chromium 配置文件中拦截网络请求。要在其他已认证的测试组织中运行真实测试，请取消设置 `UF_SYNTHETIC`，再将 `UF_TEST_ORG` 设为对应的 CLI 别名。
 
 Live-org specs that use the shared extension fixture need an authenticated Salesforce CLI org alias named `ultraforce`, with test data from [agent-script-recipes](https://github.com/trailheadapps/agent-script-recipes). The shared fixture uses full Chromium in new headless mode and runs headless by default. For visible debugging of those specs, set `E2E_VISIBLE=1` or pass `--headed`. Specs that explicitly set a browser mode keep their own setting.
 
@@ -142,12 +143,12 @@ Live-org specs that use the shared extension fixture need an authenticated Sales
 
 ```bash
 sf org login web --alias ultraforce
-pnpm test:e2e
+pnpm test:extension
 ```
 
-`pnpm test:e2e` builds the test extension and runs the full suite. See the [E2E test guide](tests/E2E_TEST_GUIDE.md) for test data and patterns.
+`pnpm test:extension` builds the test extension and runs the full suite. See the [E2E test guide](tests/E2E_TEST_GUIDE.md) for test data and patterns.
 
-`pnpm test:e2e` 会构建测试版扩展并运行完整测试套件。有关测试数据和用例写法，请参阅[端到端测试指南](tests/E2E_TEST_GUIDE.md)。
+`pnpm test:extension` 会构建测试版扩展并运行完整测试套件。有关测试数据和用例写法，请参阅[端到端测试指南](tests/E2E_TEST_GUIDE.md)。
 
 ## Making Changes
 

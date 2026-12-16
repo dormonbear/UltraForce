@@ -22,7 +22,8 @@ pnpm build             # production build
 pnpm lint              # oxlint
 pnpm type-check        # tsc --noEmit
 pnpm test:run          # Vitest unit tests (one-shot; `pnpm test` is watch mode)
-pnpm test:e2e          # E2E (builds with E2E flag, then Playwright; headed)
+pnpm test:ui         # Ego UI verification / Ego 界面验证
+pnpm test:extension  # Chromium extension integration / Chromium 扩展集成
 ```
 
 Always run `pnpm lint` and `pnpm type-check` before committing.

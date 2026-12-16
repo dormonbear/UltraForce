@@ -1,3 +1,4 @@
+import { useSessionStore } from '~stores/session-store'
 import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, renderHook, waitFor } from '@testing-library/react'
@@ -25,6 +26,7 @@ describe('result tools / 结果工具', () => {
   })
   it('localizes copy actions and reports unavailable clipboard / 本地化复制操作并提示剪贴板不可用', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    useSessionStore.getState().setSession('example.my.salesforce.com', true)
     const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('blocked'))
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })

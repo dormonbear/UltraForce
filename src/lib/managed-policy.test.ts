@@ -134,6 +134,16 @@ describe('managed-policy', () => {
   })
 
   it('MANAGED_POLICY_KEYS matches the settings store surface', () => {
-    expect(MANAGED_POLICY_KEYS).toEqual(['navigationMode', 'hideManagedPackage', 'maxResultsPerType'])
+    expect(MANAGED_POLICY_KEYS).toEqual([
+      'recentItems',
+      'filterSensitive',
+      'cleanupLogout',
+      'allowCustomSoql',
+      'allowQueryHistory',
+      'retentionDays',
+      'navigationMode',
+      'hideManagedPackage',
+      'maxResultsPerType'
+    ])
   })
 })

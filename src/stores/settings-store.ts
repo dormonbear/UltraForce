@@ -24,6 +24,12 @@ import {
 
 export type Theme = 'system' | 'light' | 'dark'
 export interface SettingsState {
+  recentItems: boolean
+  filterSensitive: boolean
+  cleanupLogout: boolean
+  allowCustomSoql: boolean
+  allowQueryHistory: boolean
+  retentionDays: number
   theme: Theme
   selectedTypes: string[]
   shortcutKey: string
@@ -63,6 +69,12 @@ export function resetUserValuesCache(): void {
 }
 
 export const SETTINGS_DEFAULTS: SettingsState = {
+  recentItems: true,
+  filterSensitive: true,
+  cleanupLogout: true,
+  allowCustomSoql: true,
+  allowQueryHistory: true,
+  retentionDays: 7,
   theme: 'system',
   selectedTypes: ['CustomObject', 'CustomField'],
   shortcutKey: 'b',
@@ -196,6 +208,12 @@ export const useSettingsStore = create<SettingsStore>()(
       },
       partialize: (state) => {
         const payload: Partial<SettingsState> = {
+          recentItems: state.recentItems,
+          filterSensitive: state.filterSensitive,
+          cleanupLogout: state.cleanupLogout,
+          allowCustomSoql: state.allowCustomSoql,
+          allowQueryHistory: state.allowQueryHistory,
+          retentionDays: state.retentionDays,
           theme: state.theme,
           selectedTypes: state.selectedTypes,
           shortcutKey: state.shortcutKey,
@@ -243,6 +261,6 @@ export function applyManagedPolicy(values: ManagedPolicyValues): void {
 // Wire live policy: apply the initial read, then keep state in sync with
 // chrome.storage.onChanged (managed area) without a browser restart.
 void readManagedPolicy().then((values) => {
-  applyManagedPolicy(values)
+  if (Object.keys(values).length) applyManagedPolicy(values)
   subscribeManagedPolicy(applyManagedPolicy)
 })

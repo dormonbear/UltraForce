@@ -53,6 +53,18 @@ describe('search content script lifecycle / 搜索内容脚本生命周期', () 
     document.documentElement.removeAttribute('data-ultraforce-modal-open')
   })
 
+  it('drops account state on trusted logout / 在可信退出事件后清理账号状态', async () => {
+    await loadContentScript()
+    const client = await import('~lib/account-client')
+    const handle = vi.spyOn(client, 'accountEvent').mockImplementation(async (_, destroy) => destroy())
+    messages.callListeners({ action: 'sessionEnded' }, { id: 'foreign' }, vi.fn())
+    expect(handle).not.toHaveBeenCalled()
+    messages.callListeners({ action: 'sessionEnded' }, { id: runtime.id }, vi.fn())
+    expect(handle).toHaveBeenCalledOnce()
+    expect(messages.hasListeners()).toBe(false)
+    expect(document.querySelector(modalSelector)).toBeNull()
+  })
+
   it.each([{ modifier: 'ctrlKey' }, { modifier: 'metaKey' }] as const)(
     'keeps the $modifier shortcut after canceled navigation / 取消导航后保留 $modifier 快捷键',
     async ({ modifier }) => {

@@ -13,8 +13,6 @@ Install UltraForce from the Chrome Web Store:
 | Permission | Purpose |
 |------------|---------|
 | `storage` | Store cached metadata and settings |
-| `activeTab` | Access the current Salesforce tab |
-| `tabs` | Open new tabs for navigation |
 | `cookies` | Read Salesforce session for API access |
 | `scripting` | Lets UltraForce restore search in open Salesforce tabs after an extension update. / 让 UltraForce 在扩展更新后恢复已打开的 Salesforce 标签页中的搜索功能。 |
 

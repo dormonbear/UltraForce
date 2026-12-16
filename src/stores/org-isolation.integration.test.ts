@@ -1,3 +1,4 @@
+vi.mock('./settings-store', () => ({ useSettingsStore: { getState: () => ({ recentItems: true }) } }))
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useHistoryStore, setHistoryOrgScope, _resetHistoryOrgScope, type HistoryItem } from './history-store'
 import { useFavoritesStore, setFavoritesOrgScope, _resetFavoritesOrgScope, type FavoriteItem } from './favorites-store'

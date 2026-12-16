@@ -1,3 +1,4 @@
+import { accountRequest } from '~lib/account-client'
 import React from 'react'
 import { t } from '~lib/i18n'
 import { useSettingsStore, type Theme } from '~stores/settings-store'
@@ -24,14 +25,16 @@ export function Appearance() {
 }
 
 export function HistoryPreferences({ history }: { history: QueryHistory }) {
+  const state = useSettingsStore()
   return (
     <div className="setting-section">
       <h3 className="section-title">{t('Recent searches')}</h3>
       <label className="query-toggle">
         <input
           type="checkbox"
+          data-query-consent=""
           checked={!!history.items}
-          disabled={history.items === undefined}
+          disabled={!state.allowQueryHistory || history.items === undefined}
           onChange={(e) => void history.save(e.target.checked ? [] : null)}
         />
         {t('Remember searches for this org on this device')}
@@ -43,6 +46,50 @@ export function HistoryPreferences({ history }: { history: QueryHistory }) {
         onClick={() => void history.save([])}
       >
         {t('Clear searches')}
+      </button>
+      <h3 className="section-title">{t('Privacy and security')}</h3>
+      {(
+        [
+          ['recentItems', 'Keep recent items'],
+          ['filterSensitive', 'Filter personal data'],
+          ['cleanupLogout', 'Clear recent data on logout'],
+          ['allowCustomSoql', 'Allow custom SOQL']
+        ] as const
+      ).map(([key, label]) => (
+        <label key={key} className="query-toggle">
+          <input
+            type="checkbox"
+            checked={state[key]}
+            disabled={state.managedKeys.includes(key)}
+            onChange={(e) => state.updateSettings({ [key]: e.target.checked })}
+          />
+          {t(label)}
+        </label>
+      ))}
+      <label className="query-toggle">
+        {t('Search retention in days')}
+        <select
+          disabled={state.managedKeys.includes('retentionDays')}
+          value={state.retentionDays}
+          onChange={(e) => state.updateSettings({ retentionDays: Number(e.target.value) })}
+        >
+          {[1, 7, 30].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        className="cmd-btn cmd-btn-secondary"
+        onClick={() => {
+          if (
+            window.confirm(
+              t('Delete your settings, favorites, history and cache for this org? Refresh the page afterward.')
+            )
+          )
+            void accountRequest({ message: 'privateStorage', operation: 'clear' })
+        }}
+      >
+        {t('Clear my data for this org')}
       </button>
     </div>
   )

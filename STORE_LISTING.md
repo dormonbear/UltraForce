@@ -75,6 +75,5 @@ and favorites are stored locally in your browser.
 ## Permission Justifications
 
 - storage: Cache metadata and save your settings, recent history, and favorites locally.
-- activeTab / tabs: Open the search modal on the current tab and open results in new tabs.
 - cookies: Read your existing Salesforce session cookie to call Salesforce APIs as you.
 - host permissions (Salesforce domains): Inject the search UI and call Salesforce APIs on Salesforce pages only.

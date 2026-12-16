@@ -1,3 +1,4 @@
+import { validSelect } from '~lib/secure-read'
 import React, { useState } from 'react'
 import type { CustomCommand } from '~types'
 import { isKeyUnique, validateCommandKey, mergeCommands } from '~lib/command-parser'
@@ -71,6 +72,10 @@ export function CustomCommandSettings({ customCommands, onCustomCommandsChange }
       return
     }
 
+    if (!validSelect(formState.soql, true)) {
+      setFormError(t('Use a read-only SELECT with quoted placeholders.'))
+      return
+    }
     if (!formState.nameField.trim()) {
       setFormError(t('Name field is required'))
       return
@@ -161,12 +166,28 @@ export function CustomCommandSettings({ customCommands, onCustomCommandsChange }
       const file = (e.target as HTMLInputElement).files?.[0]
       if (!file) return
       try {
+        if (file.size > 256000) throw new Error('FILE_SIZE')
         const text = await file.text()
         const imported = JSON.parse(text) as Record<string, Partial<CustomCommand>>
         // Validate structure (key comes from object key, not cmd.key)
         const validCommands: Record<string, CustomCommand> = {}
         for (const [key, cmd] of Object.entries(imported)) {
-          if (cmd && typeof cmd === 'object' && cmd.soql && cmd.nameField) {
+          if (
+            validateCommandKey(key).valid &&
+            !Object.hasOwn(Object.prototype, key) &&
+            !Object.hasOwn(allCommands, key) &&
+            cmd &&
+            typeof cmd === 'object' &&
+            validSelect(cmd.soql, true) &&
+            /\{query\}/i.test(cmd.soql) &&
+            typeof cmd.nameField === 'string' &&
+            /^[a-z]\w*(?:\.[a-z]\w*)*$/i.test(cmd.nameField) &&
+            (cmd.description === undefined || typeof cmd.description === 'string') &&
+            (cmd.useToolingApi === undefined || typeof cmd.useToolingApi === 'boolean') &&
+            (cmd.descriptionFields === undefined ||
+              (Array.isArray(cmd.descriptionFields) &&
+                cmd.descriptionFields.every((f) => typeof f === 'string' && /^[\w.]+$/.test(f))))
+          ) {
             validCommands[key] = {
               key,
               description: cmd.description || '',

@@ -1,3 +1,4 @@
+import { SettingsPage } from './pages/settings.page'
 import { test, expect, chromium, type BrowserContext } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -112,6 +113,7 @@ test('built extension removes legacy diagnostics and never records request activ
       }
       return route.fulfill({ json: { records: [], totalSize: 0, done: true } })
     })
+    await new SettingsPage(context).setCustomCommands(preserved.ultraforce_search_settings.customCommands)
     const page = await context.newPage()
     const consoleMessages: string[] = []
     page.on('console', (message) => consoleMessages.push(message.text()))
@@ -127,7 +129,8 @@ test('built extension removes legacy diagnostics and never records request activ
     await input.fill(':private success')
     await expect(page.locator('[data-ultraforce-result-item] .result-name')).toHaveText(['Synthetic privacy result'])
     await input.fill('fail')
-    await expect(page.getByText(/PRIVATE-RESPONSE/)).toBeVisible()
+    await expect(page.getByText(/API_ERROR/)).toBeVisible()
+    await expect(page.getByText(/PRIVATE-RESPONSE/)).toHaveCount(0)
     await input.fill('')
     await input.press('Backspace')
     const settings = page.getByRole('button', { name: 'Settings', exact: true })

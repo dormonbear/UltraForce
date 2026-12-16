@@ -116,7 +116,7 @@ describe('SearchModal', () => {
     try {
       const { props } = renderModal()
       fireEvent.click(screen.getByTitle('Motion favorite (User)'))
-      expect(open).toHaveBeenCalledWith('/motion', '_blank')
+      expect(open).toHaveBeenCalledWith('https://test.my.salesforce.com/motion', '_blank', 'noopener,noreferrer')
       expect(props.onClose).not.toHaveBeenCalled()
       await act(async () => vi.advanceTimersByTime(140))
       expect(props.onClose).toHaveBeenCalledOnce()

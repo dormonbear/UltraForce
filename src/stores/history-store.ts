@@ -1,3 +1,4 @@
+import { useSettingsStore } from './settings-store'
 // History store - tracks recently visited items with frecency scoring
 // Frecency = frequency * recency decay, inspired by Firefox's URL bar algorithm
 
@@ -102,6 +103,7 @@ export const useHistoryStore = create<HistoryStore>()(
 
       recordVisit: (item) =>
         set((state) => {
+          if (!useSettingsStore.getState().recentItems) return state
           const now = Date.now()
           const existing = state.items.find((i) => i.id === item.id && i.type === item.type)
 

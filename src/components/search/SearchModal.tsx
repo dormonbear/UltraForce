@@ -1,3 +1,4 @@
+import { openDestination } from '~lib/destination'
 import { useResultTools } from './useResultTools'
 import { ResultTools, destination, modifier } from './ResultTools'
 import { useOrgScope } from './useOrgScope'
@@ -84,6 +85,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
     fuzzySearch,
     hideManagedPackage,
     maxResultsPerType,
+    allowCustomSoql,
     customCommands,
     managedKeys,
     setSelectedTypes,
@@ -189,7 +191,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
       if (onNavigate) {
         onNavigate(url)
       } else {
-        window.open(url, '_blank')
+        openDestination(url)
       }
       if (closeOnNavigate) {
         void close()
@@ -225,7 +227,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
   }, [isVisible])
 
   // Merge builtin and custom commands
-  const allCommands = useMemo(() => mergeCommands(customCommands), [customCommands])
+  const allCommands = useMemo(
+    () => mergeCommands(allowCustomSoql ? customCommands : {}),
+    [allowCustomSoql, customCommands]
+  )
 
   const commandPanel = useCommandPanel(query, allCommands, unsupportedTypes, handleQueryChange, inputRef)
   const pickerOpen = commandPanel.isOpen

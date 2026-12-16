@@ -1,3 +1,10 @@
+import { clearRecordContext } from '~lib/record-context'
+import { clearPreviewCache } from '~lib/record-preview'
+import { clearAllSearchIndexes } from '~lib/fuzzy-search'
+import { useFavoritesStore } from '~stores/favorites-store'
+import { useHistoryStore } from '~stores/history-store'
+import { PENDING_HISTORY_KEY, PENDING_FAVORITES_KEY } from '~lib/storage-service'
+import { accountEvent } from '~lib/account-client'
 import type { PlasmoCSConfig } from 'plasmo'
 import UltraForceWindowManager from '~lib/window-manager'
 import { validateSalesforceSession, warmupMetadataCache, checkMetadataPermissions } from '~lib/salesforce-api'
@@ -159,6 +166,21 @@ class UltraForceContentScript {
     const onMessage = chrome.runtime.onMessage
     const listener: Parameters<typeof onMessage.addListener>[0] = (request, _sender, sendResponse) => {
       const action = request?.action
+      if (['sessionEnded', 'accountCleared', 'privateChange'].includes(action)) {
+        if (_sender.id === chrome.runtime.id)
+          void accountEvent(request, () => {
+            this.destroy()
+            clearAllSearchIndexes()
+            clearPreviewCache()
+            clearRecordContext()
+            useHistoryStore.persist.setOptions({ name: PENDING_HISTORY_KEY })
+            useFavoritesStore.persist.setOptions({ name: PENDING_FAVORITES_KEY })
+            useHistoryStore.getState().clearHistory()
+            useFavoritesStore.getState().clearFavorites()
+            this.waitForUpdateShortcut()
+          })
+        return
+      }
       if (!this.checkContext(action === 'toggleModal' || action === 'toggleSearch')) return
 
       switch (action) {
