@@ -33,6 +33,21 @@ test.describe('Focus reclaim', () => {
     await uf.closeModal()
   })
 
+  test('keeps focus on a newly selected modal control / 保留刚选中的弹窗控件焦点', async ({ extensionPage: page }) => {
+    await uf.openModal()
+    const settings = page.getByRole('button', { name: 'Settings', exact: true })
+    await settings.evaluate(async (button) => {
+      const stealer = document.createElement('input')
+      document.body.appendChild(stealer)
+      stealer.focus()
+      button.focus()
+      await new Promise(requestAnimationFrame)
+      stealer.remove()
+    })
+    await expect(settings).toBeFocused()
+    await uf.closeModal()
+  })
+
   test('reclaims focus stolen by an iframe', async ({ extensionPage: page }) => {
     await uf.openModal()
     await page.evaluate(() => {

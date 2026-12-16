@@ -391,3 +391,46 @@ describe('toSearchResult formatting', () => {
     expect(results[0].description).toBeUndefined()
   })
 })
+
+describe('search ranking / 搜索排名', () => {
+  it.each([
+    ['WS', 'WeatherService'],
+    ['WetherHistoryService', 'WeatherHistoryService'],
+    ['weather history', 'WeatherHistoryService'],
+    ['Weather', 'Weather'],
+    ['WHS', 'WeatherHistoryService']
+  ])('places %s in the top three / 目标结果进入前三', (query, expected) => {
+    buildSearchIndex(
+      'ApexClass',
+      makeApexRecords(['WeatherHelper', 'Weather', 'WeatherReport', 'WeatherService', 'WeatherHistoryService']),
+      SF_HOST
+    )
+    expect(searchIndex(query, 'ApexClass', SF_HOST, { limit: 3 }).map((r) => r.name)).toContain(expected)
+  })
+
+  it('matches quoted API names and ranks exact APIs first / 支持引号匹配 API 名并优先显示精确匹配', () => {
+    buildSearchIndex(
+      'CustomObject',
+      makeCustomObjectRecords([
+        { label: 'Account__c', apiName: 'Other__c' },
+        { label: '客户', apiName: 'Account__c' }
+      ]),
+      SF_HOST
+    )
+    expect(searchIndex('"Account__c"', 'CustomObject', SF_HOST).map((r) => r.name)).toContain('客户')
+    expect(searchIndex('Account__c', 'CustomObject', SF_HOST, { limit: 1 }).map((r) => r.name)).toEqual(['客户'])
+  })
+
+  it('limits after filtering with stable ties / 先过滤再截取且同分顺序稳定', () => {
+    const rows = makeApexRecords(Array.from({ length: 700 }, (_, i) => 'WeatherService' + i))
+    buildSearchIndex(
+      'ApexClass',
+      rows.map((row, i) => ({ ...row, NamespacePrefix: i % 4 === 0 ? 'pkg' : null })),
+      SF_HOST
+    )
+    for (const query of ['Weather', 'Weather | 1', '', 'WeatherService111']) {
+      const all = searchIndex(query, 'ApexClass', SF_HOST)
+      expect(searchIndex(query, 'ApexClass', SF_HOST, { limit: 50 })).toEqual(all.slice(0, 50))
+    }
+  })
+})

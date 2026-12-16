@@ -32,7 +32,6 @@ const FIELD_BOOST = {
 function createMiniSearchInstance(): MiniSearch<IndexedRecord> {
   return new MiniSearch<IndexedRecord>({
     fields: ['name', 'label', 'apiName', 'searchTerms', 'description'],
-    storeFields: ['name', 'label', 'apiName', 'description', 'searchTerms', 'type', 'originalRecord'],
     searchOptions: {
       boost: FIELD_BOOST,
       fuzzy: 0.2,
@@ -79,8 +78,16 @@ function generateSearchTerms(name: string, label: string, apiName: string): stri
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
       .toLowerCase()
   }
-  addTerm(splitCamelCase(name))
-  addTerm(splitCamelCase(apiName))
+  for (const value of new Set([name, apiName, label])) {
+    if (!value) continue
+    const words = splitCamelCase(value.replace(/__(c|mdt|r)$/i, ''))
+    addTerm(words)
+    const initials = words
+      .match(/(?:^|[\s_-]+)([a-z])/g)
+      ?.map((word) => word.trim().slice(-1))
+      .join('')
+    if (initials && initials.length >= 2) addTerm(initials)
+  }
 
   return terms.join(' ')
 }
@@ -218,12 +225,10 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
   const indexKey = `${sfHost}:${metadataType}`
   const miniSearch = createMiniSearchInstance()
   const recordsMap = new Map<string, IndexedRecord>()
-  const seenIds = new Set<string>()
 
   for (const record of records) {
     const indexed = recordToIndexedRecord(record, metadataType)
-    if (!seenIds.has(indexed.id)) {
-      seenIds.add(indexed.id)
+    if (!recordsMap.has(indexed.id)) {
       recordsMap.set(indexed.id, indexed)
     }
   }
@@ -241,6 +246,7 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
 
 interface SearchIndexOptions {
   useFuzzy?: boolean
+  limit?: number
   hideManagedPackage?: boolean
 }
 
@@ -307,71 +313,56 @@ export function searchIndex(
   // Parse query for exact match and filter
   const { searchTerm, filterTerm, isExactMatch } = parseSearchQuery(query)
 
-  // Empty search term returns all records (but still apply filter if present)
-  if (!searchTerm) {
-    let results = Array.from(index.records.values()).map((r) => toSearchResult(r))
-    if (hideManagedPackage) {
-      results = results.filter((r) => !isManagedPackage(r.metadata || {}))
-    }
-    if (filterTerm) {
-      results = results.filter((r) => matchesFilter(r, filterTerm))
+  const limit = options.limit ?? Infinity
+  if (limit <= 0) return []
+  const lower = searchTerm.toLowerCase()
+  const include = (row: IndexedRecord) => !hideManagedPackage || !isManagedPackage(row.originalRecord)
+  if (!searchTerm || isExactMatch) {
+    const results: SearchResult[] = []
+    for (const row of index.records.values()) {
+      if (!include(row)) continue
+      if (
+        searchTerm &&
+        row.name.toLowerCase() !== lower &&
+        row.apiName?.toLowerCase() !== lower &&
+        row.label?.toLowerCase() !== lower
+      )
+        continue
+      const result = toSearchResult(row)
+      if (filterTerm && !matchesFilter(result, filterTerm)) continue
+      results.push(result)
+      if (results.length >= limit) break
     }
     return results
   }
 
-  let results: SearchResult[]
-
-  if (isExactMatch) {
-    // Exact match: filter records where name matches exactly (case-insensitive)
-    const searchLower = searchTerm.toLowerCase()
-    results = Array.from(index.records.values())
-      .filter((r) => r.name.toLowerCase() === searchLower)
-      .map((r) => toSearchResult(r))
-  } else {
-    // Fuzzy/prefix search
-    const searchResults = index.miniSearch.search(searchTerm, {
-      fuzzy: useFuzzy ? (term) => (term.length <= 3 ? false : 0.2) : false,
-      prefix: true,
-      boost: FIELD_BOOST,
-      combineWith: 'AND'
-    })
-
-    const searchLower = searchTerm.toLowerCase()
-    results = searchResults
-      .map((result) => {
-        const indexed = index.records.get(result.id)
-        if (!indexed) return null
-
-        let adjustedScore = result.score
-        // Boost exact API name match significantly
-        if (indexed.apiName?.toLowerCase() === searchLower) {
-          adjustedScore = result.score + 10000
-        }
-        // Boost exact name/label match
-        else if (indexed.name?.toLowerCase() === searchLower || indexed.label?.toLowerCase() === searchLower) {
-          adjustedScore = result.score + 5000
-        }
-        // Boost prefix match on API name
-        else if (indexed.apiName?.toLowerCase().startsWith(searchLower)) {
-          adjustedScore = result.score + 1000
-        }
-
-        return toSearchResult(indexed, adjustedScore)
-      })
-      .filter((r): r is SearchResult => r !== null)
-      .sort((a, b) => (b.score || 0) - (a.score || 0))
+  const hits = index.miniSearch.search(searchTerm, {
+    fuzzy: useFuzzy ? (term) => (term.length <= 3 ? false : 0.2) : false,
+    prefix: true,
+    boost: FIELD_BOOST,
+    combineWith: 'AND'
+  })
+  // MiniSearch sorts by score. Each fixed boost preserves that order, so only keep the first K per boost.
+  // MiniSearch 已按分数排序。每档固定加分不改变档内顺序，因此只需保留每档前 K 条。
+  const counts = new Map<number, number>()
+  const ranked: SearchResult[] = []
+  for (const hit of hits) {
+    const row = index.records.get(hit.id)
+    if (!row || !include(row)) continue
+    const api = row.apiName?.toLowerCase()
+    let boost = 0
+    if (api === lower) boost = 10000
+    else if (row.name.toLowerCase() === lower || row.label?.toLowerCase() === lower) boost = 5000
+    else if (api?.startsWith(lower)) boost = 1000
+    const count = counts.get(boost) ?? 0
+    if (count >= limit) continue
+    const result = toSearchResult(row, hit.score + boost)
+    if (filterTerm && !matchesFilter(result, filterTerm)) continue
+    counts.set(boost, count + 1)
+    ranked.push(result)
   }
-
-  if (hideManagedPackage) {
-    results = results.filter((r) => !isManagedPackage(r.metadata || {}))
-  }
-
-  // Apply post-filter if present
-  if (filterTerm) {
-    results = results.filter((r) => matchesFilter(r, filterTerm))
-  }
-
-  return results
+  if (counts.size > 1) ranked.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+  return ranked.length > limit ? ranked.slice(0, limit) : ranked
 }
 
 function toSearchResult(indexed: IndexedRecord, score?: number): SearchResult {

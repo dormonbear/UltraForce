@@ -48,6 +48,7 @@ interface SfGroupSearchRecord extends Record<string, unknown> {
 interface SearchContext {
   apiHost: string
   signal?: AbortSignal
+  limit?: number
   useFuzzy: boolean
   hideManagedPackage: boolean
 }
@@ -75,9 +76,9 @@ export async function searchSalesforceMetadata(
   query: string,
   selectedTypes: string[],
   sfHost: string,
-  options: { signal?: AbortSignal; useFuzzy?: boolean; hideManagedPackage?: boolean } = {}
+  options: { limit?: number; signal?: AbortSignal; useFuzzy?: boolean; hideManagedPackage?: boolean } = {}
 ): Promise<Record<string, SearchResult[]>> {
-  const { signal, useFuzzy = true, hideManagedPackage = true } = options
+  const { limit, signal, useFuzzy = true, hideManagedPackage = true } = options
 
   if (!sfHost) {
     logger.error('searchSalesforceMetadata: missing sfHost')
@@ -113,7 +114,7 @@ export async function searchSalesforceMetadata(
           })
         : []
     ),
-    searchIndexedTypes(query, indexed, { apiHost, signal, useFuzzy, hideManagedPackage })
+    searchIndexedTypes(query, indexed, { apiHost, signal, useFuzzy, hideManagedPackage, limit })
   ])
   if (signal?.aborted) return {}
   return { ...Object.fromEntries(live), ...metadata }
@@ -135,7 +136,7 @@ async function handleDotNotationSearch(
   selectedTypes: string[],
   context: SearchContext
 ): Promise<Record<string, SearchResult[]> | null> {
-  const { apiHost, signal, useFuzzy, hideManagedPackage } = context
+  const { apiHost, signal, useFuzzy, hideManagedPackage, limit } = context
   const { objectName, fieldQuery, isCMDT } = dotNotation
   const results: Record<string, SearchResult[]> = {}
 
@@ -146,7 +147,7 @@ async function handleDotNotationSearch(
       await ensureCMDTRecordIndex(objectName, apiHost)
       if (signal?.aborted) return {}
       results['CustomMetadataType'] = hasSearchIndex(`CMDTRecord:${objectName}`, apiHost)
-        ? searchIndex(fieldQuery, `CMDTRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
+        ? searchIndex(fieldQuery, `CMDTRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage, limit })
         : []
     } catch (error) {
       logger.error('search:cmdt-record failed', { cmdt: objectName, error })
@@ -166,7 +167,11 @@ async function handleDotNotationSearch(
         await ensureCustomSettingRecordIndex(objectName, apiHost)
         if (signal?.aborted) return {}
         results['CustomSetting'] = hasSearchIndex(`CustomSettingRecord:${objectName}`, apiHost)
-          ? searchIndex(fieldQuery, `CustomSettingRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
+          ? searchIndex(fieldQuery, `CustomSettingRecord:${objectName}`, apiHost, {
+              useFuzzy,
+              hideManagedPackage,
+              limit
+            })
           : []
       } catch (error) {
         logger.error('search:custom-setting-record failed', { setting: objectName, error })
@@ -190,7 +195,7 @@ async function handleDotNotationSearch(
       await ensureFieldIndex(objectName, apiHost)
       if (signal?.aborted) return {}
       results['CustomField'] = hasSearchIndex(`Field:${objectName}`, apiHost)
-        ? searchIndex(fieldQuery, `Field:${objectName}`, apiHost, { useFuzzy, hideManagedPackage })
+        ? searchIndex(fieldQuery, `Field:${objectName}`, apiHost, { useFuzzy, hideManagedPackage, limit })
         : []
     } catch (error) {
       logger.error('search:field failed', { object: objectName, error })
@@ -397,7 +402,7 @@ async function searchMetadataTypes(
 ): Promise<Record<string, SearchResult[]>> {
   const results: Record<string, SearchResult[]> = {}
 
-  const { apiHost, signal, useFuzzy, hideManagedPackage } = context
+  const { apiHost, signal, useFuzzy, hideManagedPackage, limit } = context
   if (signal?.aborted) return {}
   const searchPromises = selectedTypes
     .filter((type) => type !== 'CustomField')
@@ -405,7 +410,7 @@ async function searchMetadataTypes(
       try {
         await ensureMetadataIndex(metadataType, apiHost)
         if (signal?.aborted) return { type: metadataType, results: [] }
-        const searchResults = searchIndex(query, metadataType, apiHost, { useFuzzy, hideManagedPackage })
+        const searchResults = searchIndex(query, metadataType, apiHost, { useFuzzy, hideManagedPackage, limit })
         return { type: metadataType, results: searchResults }
       } catch (error) {
         logger.error('search:metadata failed', { type: metadataType, error })

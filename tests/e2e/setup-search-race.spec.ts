@@ -302,3 +302,39 @@ test('keeps oversized profiles searchable / 超出缓存预算时仍可搜索简
   await expect(names).toHaveText(['Review Large'])
   expect(count).toBe(1)
 })
+
+test('ranks initials and navigates virtual matches / 简称搜索与虚拟列表导航', async ({ extensionPage: page }) => {
+  const records = Array.from({ length: 600 }, (_, i) => ({
+    Id: 'p' + i,
+    Name: 'Review Team ' + String(i).padStart(3, '0')
+  }))
+  await page.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
+    await route.fulfill({ json: { done: true, records } })
+  })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page
+    .locator('select')
+    .filter({ has: page.locator('option[value="500"]') })
+    .selectOption('500')
+  await page.getByRole('button', { name: 'Close settings' }).click()
+  const input = page.locator('[data-ultraforce-input]')
+  await input.fill(':p RT')
+  const list = page.locator('[data-ultraforce-results]')
+  await expect(list.locator('.group-count')).toHaveText('500')
+  await input.fill('review')
+  await expect(list.locator('.result-name mark').first()).toHaveText('Review')
+  const options = list.getByRole('option')
+  expect(await options.count()).toBeLessThan(40)
+  for (let i = 0; i < 26; i++) await input.press('ArrowDown')
+  await expect(input).toHaveAttribute('aria-activedescendant', 'ultraforce-option-26')
+  await expect(list.locator('#ultraforce-option-26')).toBeInViewport()
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(list.locator('#ultraforce-option-499')).toBeInViewport()
+  await expect(list.locator('#ultraforce-option-26')).toHaveAttribute('aria-selected', 'true')
+  await input.press('ArrowUp')
+  await expect(list.locator('#ultraforce-option-25')).toBeInViewport()
+})

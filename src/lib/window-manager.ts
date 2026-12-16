@@ -425,6 +425,7 @@ class UltraForceWindowManager {
     try {
       const results = await searchSalesforceMetadata(query, selectedTypes, sfHost, {
         useFuzzy,
+        limit: useSettingsStore.getState().maxResultsPerType,
         signal,
         hideManagedPackage: hideManagedPkg
       })
