@@ -12,7 +12,15 @@ Search by initials, preview a result, or use **Actions** to copy a Salesforce li
 
 ## Demo
 
-<div style="padding:56.25% 0 0 0;position:relative;"><iframe src="https://player.vimeo.com/video/1148676988?badge=0&autopause=0&player_id=0&app_id=58479" frameborder="0" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media" style="position:absolute;top:0;left:0;width:100%;height:100%;" title="UltraForce Demo"></iframe></div>
+<video controls playsinline preload="none" poster="/media/ultraforce-poster.png" width="1280" height="720" style="width:100%;height:auto;border-radius:12px" aria-label="UltraForce demo / UltraForce 演示">
+  <source src="/media/UltraForce.mp4" type="video/mp4">
+  <a href="/media/UltraForce.mp4">Watch the demo / 观看演示</a>
+</video>
+
+Type `:g user`, select Permission Sets and press Space to preview it. Open Actions with Cmd+K or Ctrl+K to pin it.
+
+输入 `:g user`，选中「权限集」后按空格预览。按 Cmd+K 或 Ctrl+K 打开「操作」即可收藏。
+
 
 ## What is UltraForce?
 
