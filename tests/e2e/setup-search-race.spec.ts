@@ -146,3 +146,71 @@ test('newer custom search survives an older Setup layout response', async ({ ext
     response.release()
   }
 })
+
+test('mixed field and group searches use two bounded queries / 混合搜索字段与组时限制两次实时查询', async ({
+  extensionPage: page
+}) => {
+  const requests: string[] = []
+  await page.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('FROM Group') || query.endsWith('LIMIT 1')) return route.fallback()
+    requests.push(query)
+    const Name = query.includes("'Queue'") ? 'Account.Name Queue' : 'Account.Name Group'
+    await route.fulfill({ json: { done: true, records: [{ Id: Name, Name, DeveloperName: 'AccountName' }] } })
+  })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const groups = page.getByText('Queues & Public Groups', { exact: true }).first()
+  await groups.click()
+  await expect(
+    page.locator('.type-option').filter({ hasText: 'Queues & Public Groups' }).locator('input')
+  ).toBeChecked()
+  await page.getByRole('button', { name: 'Close settings' }).click()
+  await page.locator('[data-ultraforce-input]').fill('Account.Name')
+  await expect(page.locator('[data-ultraforce-result-item] .result-name')).toHaveText([
+    'Account.Name Queue',
+    'Account.Name Group'
+  ])
+  expect(requests).toHaveLength(2)
+  for (const query of requests) expect(query).toMatch(/LIKE '%Account\.Name%'.* LIMIT 50$/)
+})
+
+test('refreshes stale search results in the same tab / 在同一标签页刷新过期搜索结果', async ({
+  extensionPage: page,
+  extensionContext
+}) => {
+  const worker = extensionContext.serviceWorkers()[0]
+  const key = 'metadata_race.my.salesforce.com_Profile'
+  await worker.evaluate(async (key) => {
+    await chrome.storage.local.set({
+      [key]: {
+        version: '1.2',
+        timestamp: Date.now() - 3 * 3600000,
+        orgId: 'race.my.salesforce.com',
+        metadataType: 'Profile',
+        data: [{ Id: '00e000000000001AAA', Name: 'Review Old' }]
+      }
+    })
+  }, key)
+  let count = 0
+  await page.route(apiPattern, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || ''
+    if (!query.includes('FROM Profile ORDER BY')) return route.fallback()
+    count++
+    return route.fulfill({ json: { done: true, records: [{ Id: '00e000000000001AAA', Name: 'Review New' }] } })
+  })
+  const input = page.locator('[data-ultraforce-input]')
+  const names = page.locator('[data-ultraforce-result-item] .result-name')
+  await input.fill(':p Review')
+  await expect(names).toHaveText(['Review Old'])
+  await expect
+    .poll(() =>
+      worker.evaluate(async (key) => {
+        const item = (await chrome.storage.local.get(key))[key] as { data: { Name: string }[] }
+        return item?.data[0]?.Name
+      }, key)
+    )
+    .toBe('Review New')
+  await input.fill('Review New')
+  await expect(names).toHaveText(['Review New'])
+  expect(count).toBe(1)
+})

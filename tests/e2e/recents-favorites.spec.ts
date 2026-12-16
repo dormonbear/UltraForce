@@ -19,13 +19,7 @@ test.describe('Recents and Favorites', () => {
     expect(nav.url).toContain('/lightning/')
 
     await uf.openHome()
-    const texts = await uf.resultTexts()
-    if (texts.length > 0) {
-      expect(texts.join(' ')).toContain('WeatherService')
-    } else {
-      const again = await uf.searchAndNavigateNewTab(':c WeatherService')
-      expect(again.opened).toBe(true)
-    }
+    await expect(uf.rawPage.locator('.home-item-name').filter({ hasText: 'WeatherService' })).toBeVisible()
     await uf.closeModal()
   })
 

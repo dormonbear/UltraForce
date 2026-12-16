@@ -1,9 +1,11 @@
 import { test as base, chromium, type BrowserContext, type Page } from '@playwright/test'
-import { execSync } from 'child_process'
+import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import fs from 'fs'
 import os from 'os'
+import { synthetic, fixtureOrg, installSyntheticOrg } from './synthetic-org'
+import { waitForContentScript } from '../helpers/content-script'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -18,8 +20,18 @@ function stripAnsi(str: string): string {
   return str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '')
 }
 
+const testOrg = process.env.UF_TEST_ORG || 'ultraforce'
+
+export function queryFixtureId(query: string): string {
+  const out = execFileSync('sf', ['data', 'query', '--query', query, '--target-org', testOrg, '--json'], {
+    encoding: 'utf-8',
+    env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }
+  })
+  return JSON.parse(stripAnsi(out)).result.records[0].Id
+}
+
 export function getOrgInfo(targetOrg: string): OrgInfo {
-  const result = execSync(`sf org display --target-org ${targetOrg} --json`, {
+  const result = execFileSync('sf', ['org', 'display', '--target-org', targetOrg, '--json'], {
     encoding: 'utf-8',
     env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }
   })
@@ -47,7 +59,7 @@ let sharedUserDataDir: string = ''
 async function ensureContext() {
   if (sharedContext) return { context: sharedContext, page: sharedPage!, baseUrl: sharedBaseUrl, orgInfo: sharedOrgInfo! }
 
-  sharedOrgInfo = getOrgInfo('ultraforce')
+  sharedOrgInfo = synthetic ? fixtureOrg : getOrgInfo(testOrg)
   const extensionPath = path.resolve(__dirname, '../../../build/chrome-mv3-prod')
   sharedUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ultraforce-test-'))
 
@@ -78,6 +90,14 @@ async function ensureContext() {
   if (swProbe) attachSwConsole(swProbe)
 
   sharedPage = await sharedContext.newPage()
+
+  if (synthetic) {
+    sharedBaseUrl = fixtureOrg.instanceUrl
+    await installSyntheticOrg(sharedContext)
+    await sharedPage.goto(sharedBaseUrl + '/lightning/page/home')
+    await waitForContentScript(sharedContext, sharedPage)
+    return { context: sharedContext, page: sharedPage, baseUrl: sharedBaseUrl, orgInfo: sharedOrgInfo }
+  }
 
   // Login to Salesforce
   const frontdoorUrl = getFrontdoorUrl(sharedOrgInfo)
