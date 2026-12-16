@@ -31,9 +31,7 @@ Press `Cmd+B` or `Ctrl+B` on a Salesforce page, type a metadata name, and open t
 
 在 Salesforce 页面上按 `Cmd+B` 或 `Ctrl+B`，输入元数据名称后即可直接打开结果。
 
-Demo media should be added at `docs/assets/ultraforce-demo.gif` before a public launch.
-
-公开发布前应将演示动图添加到 `docs/assets/ultraforce-demo.gif`。
+[![Search, preview and pin a Setup page / 搜索、预览并收藏设置页面](docs/public/media/UltraForce.gif)](https://ultraforce.dormon.net/#demo)
 
 ## Usage
 
