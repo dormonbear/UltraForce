@@ -2,7 +2,7 @@ import { t } from '~lib/i18n'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SearchResult } from '~types'
 import type { FavoriteItem } from '~stores/favorites-store'
-import { highlightMatches } from './result-matches'
+import { highlightMatches, type MatchPattern } from './result-matches'
 import TypeBadge from './TypeBadge'
 import { getMetadataTypeLabel } from './metadata-type-label'
 
@@ -18,7 +18,7 @@ interface ResultItemProps {
   /** Unique id for aria-activedescendant references from the combobox input. */
   optionId?: string
   entranceIndex?: number
-  pattern?: RegExp | null
+  pattern?: MatchPattern | null
   position?: number
   total?: number
 }

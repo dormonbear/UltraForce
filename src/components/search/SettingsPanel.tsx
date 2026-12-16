@@ -12,7 +12,10 @@ import {
 import { getUnsupportedTypes, clearMetadataCache, warmupMetadataCache } from '~lib/salesforce-api'
 import { logger } from '~lib/logger'
 
+import { Appearance, HistoryPreferences, type QueryHistory } from './SearchPreferences'
+
 interface SettingsPanelProps {
+  history?: QueryHistory
   showHeader?: boolean
   onClose: () => void
   selectedTypes: string[]
@@ -81,6 +84,7 @@ interface CommandFormState {
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  history,
   showHeader = true,
   onClose,
   selectedTypes,
@@ -431,8 +435,27 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
       )}
 
+      <nav className="settings-jumps" aria-label={t('Jump to settings')}>
+        {['Appearance', 'Search preferences', 'Commands', 'Local data'].map((label, i) => (
+          <button
+            key={label}
+            onClick={(event) => {
+              const target = event.currentTarget
+                .closest('[data-ultraforce-settings]')
+                ?.querySelectorAll<HTMLElement>('[data-section]')[i]
+              target?.focus({ preventScroll: true })
+              target?.scrollIntoView({ block: 'start' })
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </nav>
       <div className="settings-content">
-        <div className="setting-section">
+        <div data-section tabIndex={-1}>
+          <Appearance />
+        </div>
+        <div className="setting-section" data-section tabIndex={-1}>
           <h3 className="section-title">{t('Search Types')}</h3>
           <p className="section-desc">{t('Select metadata types to include in search.')}</p>
           <div className="type-grid">
@@ -463,7 +486,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             )}{' '}
             <strong>Ctrl/Cmd + B</strong>).
             <br />
-            <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)' }}>
+            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
               {t('Customize at chrome://extensions/shortcuts')}
             </span>
           </p>
@@ -503,7 +526,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </select>
             </div>
           </div>
-          <p className="section-hint" style={{ marginTop: '8px', fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>
+          <p className="section-hint" style={{ marginTop: '8px', fontSize: '11px', color: 'var(--muted)' }}>
             {t(
               'This shortcut may not work on some pages (e.g. Visualforce, iframes). Use the global shortcut for reliable access.'
             )}
@@ -592,7 +615,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
 
         <div className="setting-section">
-          <h3 className="section-title">{t('Built-in Commands')}</h3>
+          <h3 data-section tabIndex={-1} className="section-title">
+            {t('Built-in Commands')}
+          </h3>
           <p className="section-desc">{t('Type : followed by a command to filter search.')}</p>
           <div className="commands-list">
             {Object.values(supportedBuiltinCommands).map((cmd) => (
@@ -692,27 +717,32 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
           )}
         </div>
-
-        {sfHost && (
-          <div className="setting-section">
-            <h3 className="section-title">{t('Organization')}</h3>
-            <div className="shortcut-config">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div style={{ color: '#fff', fontWeight: 500 }}>{displayName}</div>
-                <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '11px' }}>{sfHost}</div>
+        <div data-section tabIndex={-1}>
+          {sfHost && history && <HistoryPreferences history={history} />}
+          {sfHost && (
+            <div className="setting-section">
+              <h3 className="section-title">{t('Organization')}</h3>
+              <div className="shortcut-config">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ color: 'inherit', fontWeight: 500 }}>{displayName}</div>
+                  <div style={{ color: 'var(--muted)', fontSize: '11px' }}>{sfHost}</div>
+                </div>
               </div>
             </div>
+          )}
+
+          <div className="setting-section">
+            <h3 className="section-title">{t('Cache')}</h3>
+            <p className="section-desc">{t('Rebuild metadata cache for current org.')}</p>
+            <button
+              className="cmd-btn cmd-btn-secondary"
+              onClick={handleRebuildCache}
+              disabled={isRebuilding || !sfHost}
+            >
+              {isRebuilding ? t('Rebuilding...') : t('Rebuild Cache')}
+            </button>
           </div>
-        )}
-
-        <div className="setting-section">
-          <h3 className="section-title">{t('Cache')}</h3>
-          <p className="section-desc">{t('Rebuild metadata cache for current org.')}</p>
-          <button className="cmd-btn cmd-btn-secondary" onClick={handleRebuildCache} disabled={isRebuilding || !sfHost}>
-            {isRebuilding ? t('Rebuilding...') : t('Rebuild Cache')}
-          </button>
         </div>
-
         <div className="settings-meta">
           <span className="meta-item">UltraForce v{getAppVersion()}</span>
           <a className="meta-link" href={DOCS_URL} target="_blank" rel="noreferrer">

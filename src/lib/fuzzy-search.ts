@@ -1,3 +1,5 @@
+import type { SearchRanking } from './search-ranking'
+import { initialPositions } from './search-initials'
 import MiniSearch from 'minisearch'
 import type { SearchResult } from '~types'
 import { logger } from './logger'
@@ -107,11 +109,8 @@ function generateSearchTerms(name: string, label: string, apiName: string): stri
     if (!value) continue
     const words = splitCamelCase(value.replace(/__(c|mdt|r)$/i, ''))
     addTerm(words)
-    const initials = words
-      .match(/(?:^|[\s_-]+)([a-z])/g)
-      ?.map((word) => word.trim().slice(-1))
-      .join('')
-    if (initials && initials.length >= 2) addTerm(initials)
+    const positions = initialPositions(value)
+    if (positions.length >= 2) addTerm(positions.map((i) => value[i]).join(''))
   }
 
   return terms.join(' ')
@@ -279,6 +278,7 @@ export function buildSearchIndex(metadataType: string, records: any[], sfHost: s
 interface SearchIndexOptions {
   useFuzzy?: boolean
   limit?: number
+  ranking?: SearchRanking
   hideManagedPackage?: boolean
 }
 
@@ -347,6 +347,10 @@ export function searchIndex(
   const limit = options.limit ?? Infinity
   if (limit <= 0) return []
   const lower = searchTerm.toLowerCase()
+  const ranking = options.ranking
+  const context = metadataType === 'CustomObject' ? options.ranking?.objectApiName : undefined
+  const bonus = (row: IndexedRecord) =>
+    (ranking?.weights.get(row.type)?.get(row.id) ?? 0) + (context && row.apiName?.toLowerCase() === context ? 20 : 0)
   const include = (row: IndexedRecord) => !hideManagedPackage || !isManagedPackage(row.originalRecord)
   if (!searchTerm || isExactMatch) {
     const results: SearchResult[] = []
@@ -373,10 +377,11 @@ export function searchIndex(
     boost: FIELD_BOOST,
     combineWith: 'AND'
   })
-  // MiniSearch sorts by score. Each fixed boost preserves that order, so only keep the first K per boost.
-  // MiniSearch 已按分数排序。每档固定加分不改变档内顺序，因此只需保留每档前 K 条。
+  // Retain the first K ordinary hits per tier plus personalized candidates beyond the cutoff.
+  // 每档保留前 K 条普通命中，并额外考虑截断位置之后的个性化候选项。
   const counts = new Map<number, number>()
   const ranked: SearchResult[] = []
+  let promoted = false
   for (const hit of hits) {
     const row = index.records.get(hit.id)
     if (!row || !include(row)) continue
@@ -386,13 +391,17 @@ export function searchIndex(
     else if (row.name.toLowerCase() === lower || row.label?.toLowerCase() === lower) boost = 5000
     else if (api?.startsWith(lower)) boost = 1000
     const count = counts.get(boost) ?? 0
-    if (count >= limit) continue
-    const result = toSearchResult(row, hit.score + boost)
+    const extra = ranking && boost < 5000 ? bonus(row) : 0
+    if (!extra && count >= limit) continue
+    // Keep relevance below 900 so a local bonus cannot overtake the next tier.
+    // 将相关性分数限制在 900 以下，确保本地加分不会跨越匹配层级。
+    const result = toSearchResult(row, hit.score / (1 + hit.score / 900) + boost + extra)
     if (filterTerm && !matchesFilter(result, filterTerm)) continue
-    counts.set(boost, count + 1)
+    if (extra) promoted = true
+    else counts.set(boost, count + 1)
     ranked.push(result)
   }
-  if (counts.size > 1) ranked.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+  if (promoted || counts.size > 1) ranked.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
   return ranked.length > limit ? ranked.slice(0, limit) : ranked
 }
 

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import type { SearchResult } from '~types'
 import type { FavoriteItem } from '~stores/favorites-store'
 import ResultItem, { type ObjectAction } from './ResultItem'
-import { matchPattern } from './result-matches'
+import { matchPattern, type MatchPattern } from './result-matches'
 import { useSlidingHighlight } from './motion/useSlidingHighlight'
 
 interface ResultRowProps {
@@ -11,7 +11,7 @@ interface ResultRowProps {
   isSelected: boolean
   isFavorite?: boolean
   optionIndex: number
-  pattern: RegExp | null
+  pattern: MatchPattern | null
   total?: number
   onResultClick: (result: SearchResult) => void
   onActionClick?: (result: SearchResult, action: ObjectAction) => void

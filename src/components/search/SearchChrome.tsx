@@ -113,11 +113,15 @@ export function SearchFooter({
   liveStatusText = '',
   canOpenScopes = false,
   pickerOpen = false,
+  completionLabel,
+  canOpenResult,
   resultsMode = false
 }: {
   liveStatusText?: string
   canOpenScopes?: boolean
   pickerOpen?: boolean
+  completionLabel?: string
+  canOpenResult?: boolean
   resultsMode?: boolean
 }) {
   return (
@@ -131,11 +135,21 @@ export function SearchFooter({
       {resultsMode ? (
         <div className="search-footer-pill">
           <div className="shortcut-item">
-            {t('Open')} <kbd>Enter</kbd>
+            {canOpenResult ? (
+              <>
+                {t('Open')} <kbd>Enter</kbd>
+              </>
+            ) : (
+              <>
+                <kbd>Esc</kbd> {t('Close')}
+              </>
+            )}
           </div>
-          <div className="shortcut-item">
-            <kbd>Tab</kbd> {t(canOpenScopes ? 'Scopes' : 'Autocomplete')}
-          </div>
+          {(canOpenScopes || completionLabel) && (
+            <div className="shortcut-item">
+              <kbd>Tab</kbd> {t(canOpenScopes ? 'Scopes' : (completionLabel ?? 'Autocomplete'))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="search-footer">

@@ -360,7 +360,7 @@ describe('SearchModal', () => {
           getShadowRoot: () => shadow
         })
         await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Settings' })))
-        const firstSetting = dialog.getByRole('checkbox', { name: 'Apex Classes & Triggers' })
+        const firstSetting = dialog.getByRole('button', { name: 'Appearance' })
         const closeSettings = dialog.getByRole('button', { name: 'Close settings' })
 
         expect(shadow.activeElement).toBe(firstSetting)
@@ -639,11 +639,14 @@ describe('SearchModal', () => {
     })
 
     it.each([
-      ['en-US', 'Open', 'Autocomplete'],
-      ['zh-CN', '打开', '自动补全']
+      ['en-US', 'Open', 'Search fields'],
+      ['zh-CN', '打开', '搜索字段']
     ])('localizes the results action pill in %s / 本地化结果操作提示', (locale, open, autocomplete) => {
       const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue([locale])
       try {
+        useSearchStore.setState({
+          searchResults: { CustomObject: [{ id: 'account', name: 'Account', type: 'CustomObject', url: '/account' }] }
+        })
         const { container } = renderModal()
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'acc' } })
         const pill = container.querySelector<HTMLElement>('.search-footer-pill')!
@@ -826,7 +829,7 @@ describe('SearchModal', () => {
         fireEvent.change(input, { target: { value: query } })
         fireEvent.keyDown(input, { key: 'Tab' })
         expect(screen.queryByRole('heading', { name: 'Choose a scope' })).not.toBeInTheDocument()
-        expect(screen.getByText('Autocomplete')).toBeVisible()
+        expect(document.querySelector('.search-footer-pill')?.textContent ?? '').not.toContain('Autocomplete')
       }
     )
 
@@ -953,7 +956,7 @@ describe('SearchModal', () => {
       }
 
       fireEvent.change(input, { target: { value: 'acc' } })
-      expect(screen.getByText('Autocomplete')).toBeVisible()
+      expect(screen.getByText('Search fields')).toBeVisible()
       pressTab()
       expect(input).toHaveValue('Account.')
       expect(screen.queryByRole('heading', { name: 'Choose a scope' })).not.toBeInTheDocument()
