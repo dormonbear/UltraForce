@@ -9,11 +9,18 @@ export function useOrgScope(host: string | null, defaults: string[], setDefaults
   useEffect(() => {
     if (!key) return
     let current = true
-    const apply = (types: unknown) =>
-      setScope({
-        key,
-        types: Array.isArray(types) && types.length && types.every((t) => typeof t === 'string') ? types : undefined
-      })
+    const apply = (value: unknown) => {
+      const types =
+        Array.isArray(value) && value.length && value.every((t) => typeof t === 'string') ? value : undefined
+      // A storage echo must not restart an in-flight search. / 存储回传相同范围时避免重新触发搜索。
+      setScope((previous) =>
+        previous?.key === key &&
+        previous.types?.length === types?.length &&
+        (!types || types.every((t, i) => previous.types?.[i] === t))
+          ? previous
+          : { key, types }
+      )
+    }
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
       if (changes[key]) {
         current = false

@@ -92,3 +92,26 @@ export function extractAllSalesforceIds(input: string): string[] {
 export function getKeyPrefix(id: string): string {
   return id.substring(0, 3)
 }
+
+// The last three characters encode uppercase positions. / 后三位记录大写字母的位置。
+export function idVariants(input: string) {
+  if (!isSalesforceId(input)) return null
+  const id = input.trim()
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345'
+  let short = ''
+  let suffix = ''
+  for (let block = 0; block < 3; block++) {
+    const mask = id.length === 18 ? alphabet.indexOf(id[15 + block].toUpperCase()) : 0
+    if (mask < 0) return null
+    let bits = 0
+    for (let i = 0; i < 5; i++) {
+      const c = id[5 * block + i]
+      const upper = id.length === 18 ? Boolean(mask & (1 << i)) : /[A-Z]/.test(c)
+      if (upper && /[0-9]/.test(c)) return null
+      if (upper) bits |= 1 << i
+      short += upper ? c.toUpperCase() : c.toLowerCase()
+    }
+    suffix += alphabet[bits]
+  }
+  return { short, long: short + suffix }
+}

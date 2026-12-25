@@ -8,6 +8,7 @@ import { BUILTIN_COMMANDS, filterCommandsBySupported } from '~lib/command-parser
 import { getUnsupportedTypes } from '~lib/salesforce-api'
 import { logger } from '~lib/logger'
 
+import { Personalization } from './Personalization'
 import { Appearance, HistoryPreferences, type QueryHistory } from './SearchPreferences'
 
 interface SettingsPanelProps {
@@ -354,6 +355,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           {sfHost && (
             <div className="setting-section">
               <h3 className="section-title">{t('Organization')}</h3>
+              <Personalization host={sfHost} key={sfHost} />
               <div className="shortcut-config">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <div style={{ color: 'inherit', fontWeight: 500 }}>{displayName}</div>

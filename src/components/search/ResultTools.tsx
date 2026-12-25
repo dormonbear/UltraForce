@@ -1,3 +1,5 @@
+import { resultQuery } from './RecordCopy'
+import { idVariants } from '~lib/id-utils'
 import { safeDestination } from '~lib/destination'
 import React, { useState } from 'react'
 import { t, browserLocale } from '~lib/i18n'
@@ -88,6 +90,15 @@ export function ResultTools({ row, preview, pinned, onOpen, onPreview, onBack, o
   ]
   if (onComplete) actions.push(['Search fields', onComplete])
   if (api) actions.push(['Copy API Name', () => void copy(api), modifier + ' + C'])
+  const query = resultQuery(row)
+  if (query) actions.push(['Copy SOQL', () => void copy(query)])
+  const id = row.metadata?.Id ?? row.id
+  const variants = typeof id === 'string' && /[0-9]/.test(id) ? idVariants(id) : null
+  if (variants)
+    actions.push(
+      ['Copy 15-character ID', () => void copy(variants.short)],
+      ['Copy 18-character ID', () => void copy(variants.long)]
+    )
   if (url)
     actions.push([
       'Copy Salesforce URL',

@@ -1,4 +1,4 @@
-const task = await taskSpace('UltraForce UI verification')
+const task = await (typeof createTaskSpace === 'function' ? createTaskSpace : taskSpace)('UltraForce UI verification')
 const page = task.page('p1')
 console.log(task.spaceId, page.label)
 await page.goto(fixtureUrl)

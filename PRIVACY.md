@@ -211,3 +211,9 @@ extensions installed alongside UltraForce.
 扩展，确认启动迁移会保留工作区数据，运行成功和失败的搜索，并检查存储内容及出站请求
 的目标位置。验证仅涵盖这些场景，无法证明扩展在每个真实组织中的行为，也无法验证
 Salesforce、Chrome、链接目标网站或与 UltraForce 一同安装的其他浏览器扩展的隐私做法。
+
+### Manual preference transfers / 手动迁移偏好
+
+Export creates a local JSON file containing appearance and search preferences, an account fingerprint, org nickname and color, and supported favorites including their names and links. The file is not encrypted. Keep it private and delete it when finished. It excludes cookies, search and visit history, cached metadata, and custom commands. Imports require the same verified Salesforce account and do not replace administrator policies.
+
+导出会生成未加密的本地 JSON 文件，包含外观与搜索偏好、账号指纹、组织别名与颜色，以及受支持收藏的名称和链接。请妥善保管，用后删除。文件不包含 Cookie、搜索及访问历史、元数据缓存或自定义命令。仅相同的已验证 Salesforce 账号可以导入，导入不会覆盖管理员策略。

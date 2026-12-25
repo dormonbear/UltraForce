@@ -54,7 +54,9 @@ try {
   const source = await readFile(new URL('ui.mjs', import.meta.url), 'utf8')
   await run('const fixtureUrl=' + JSON.stringify(url) + '\n' + source)
   if (!process.argv.includes('--keep-open'))
-    await run('const task=await taskSpace("UltraForce UI verification");await task.finish({keep:[]})')
+    await run(
+      'const task=await (typeof useTaskSpace==="function"?useTaskSpace:taskSpace)("UltraForce UI verification");await task.finish({keep:[]})'
+    )
 } finally {
   server.close()
   server.closeAllConnections()

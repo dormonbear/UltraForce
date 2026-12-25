@@ -151,7 +151,7 @@ jobs:
           UF_SYNTHETIC: '1'
         run: >-
           xvfb-run --auto-servernum pnpm exec playwright test
-          tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
+          tests/e2e/experience.spec.ts tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
           tests/e2e/privacy.spec.ts tests/e2e/setup-search-race.spec.ts
           tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Failure Evidence / 上传失败证据
@@ -223,7 +223,7 @@ jobs:
         env:
           UF_SYNTHETIC: '1'
         run: >-
-          pnpm exec playwright test tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
+          pnpm exec playwright test tests/e2e/experience.spec.ts tests/e2e/localization.spec.ts tests/e2e/auth-boundary.spec.ts
           tests/e2e/privacy.spec.ts tests/e2e/setup-search-race.spec.ts
           tests/e2e/focus-reclaim.spec.ts tests/e2e/search-refresh.spec.ts tests/e2e/settings-ui.spec.ts
       - name: Upload Windows Failure Evidence / 上传 Windows 失败证据

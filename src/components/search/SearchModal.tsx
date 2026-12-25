@@ -1,3 +1,4 @@
+import { Welcome } from './Personalization'
 import { openDestination } from '~lib/destination'
 import { useResultTools } from './useResultTools'
 import { ResultTools, destination, modifier } from './ResultTools'
@@ -686,6 +687,14 @@ const SearchModal: React.FC<SearchModalProps> = ({
                               </button>
                             ))}
                           </div>
+                        )}
+                        {!activeSection && !recordContext && (
+                          <Welcome
+                            choose={(value) => {
+                              handleQueryChange(value)
+                              inputRef.current?.focus()
+                            }}
+                          />
                         )}
                         <HomeScreen
                           onNavigate={handleHomeNavigate}
