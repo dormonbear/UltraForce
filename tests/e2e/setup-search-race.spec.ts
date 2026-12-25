@@ -481,6 +481,7 @@ test('previews objects, manages groups and maintains org settings / 对象预览
   await input.press(shortcut + '+k')
   await expect(page.locator('.tool-list')).toBeVisible()
   await expect(button('Page Layouts')).toBeVisible()
+  await expect(button('Copy SOQL')).toBeVisible()
   await input.press('ArrowDown')
   await expect(page.locator('.tool-list button').first()).toBeFocused()
   await page.keyboard.press('Escape')
@@ -599,4 +600,12 @@ test('recovers old pins and distinguishes identical ids / 恢复旧收藏并区�
   await input.press('Backspace')
   await page.getByRole('button', { name: 'Favorites', exact: true }).click()
   await expect(page.locator('.collections .home-item-name')).toHaveText(['Second', 'Legacy'])
+})
+
+test('explains missing permissions / 提示权限不足', async ({ extensionPage: page }) => {
+  await page
+    .context()
+    .route(apiPattern, (route) => route.fulfill({ status: 403, json: [{ errorCode: 'INSUFFICIENT_ACCESS' }] }))
+  await page.locator('[data-ultraforce-input]').fill(':c NoPermissionExample')
+  await expect(page.getByText(/Access denied. Check your Salesforce permissions/)).toBeVisible({ timeout: 12000 })
 })

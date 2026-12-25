@@ -74,7 +74,7 @@ export async function sfRest<T = unknown>(
   const session = await getSession(sfHost)
   signal?.throwIfAborted()
   if (!session) {
-    throw new Error('No valid session found. Please log in to Salesforce.')
+    throw Object.assign(new Error('No valid session found. Please log in to Salesforce.'), { status: 401 })
   }
 
   if (method !== 'GET' || body !== undefined || api !== 'normal') throw new Error('READ_ONLY')
@@ -85,7 +85,7 @@ export async function sfRest<T = unknown>(
     const errorText = await response.text()
 
     if (response.status === 401) {
-      throw new Error('Session expired. Please refresh the page and try again.')
+      throw Object.assign(new Error('Session expired. Please refresh the page and try again.'), { status: 401 })
     }
 
     const error = new Error(`API Error ${response.status}: ${errorText}`)

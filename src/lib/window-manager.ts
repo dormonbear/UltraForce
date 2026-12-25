@@ -1,3 +1,4 @@
+import { guidance } from './search-guidance'
 import { inContent, account } from './account-client'
 import { openDestination, safeDestination } from '~lib/destination'
 import React from 'react'
@@ -437,12 +438,16 @@ class UltraForceWindowManager {
 
       if (signal.aborted) return
 
+      if (guidance(signal) && !Object.values(results).some((rows) => rows.length)) {
+        useSearchStore.getState().setError(guidance(signal))
+        return
+      }
       useSearchStore.getState().setResults(results)
       this.emit('searchSuccess', results)
     } catch (error) {
       if (signal.aborted) return
       logger.error('Search failed:', error)
-      useSearchStore.getState().setError(error instanceof Error ? error.message : 'Search failed')
+      useSearchStore.getState().setError(guidance(signal) || (error instanceof Error ? error.message : 'Search failed'))
       this.emit('searchError', error)
     }
   }
@@ -485,7 +490,9 @@ class UltraForceWindowManager {
     } catch (error) {
       if (signal.aborted) return
       logger.error('Custom search failed:', error)
-      useSearchStore.getState().setError(error instanceof Error ? error.message : 'Custom search failed')
+      useSearchStore
+        .getState()
+        .setError(guidance(signal) || (error instanceof Error ? error.message : 'Custom search failed'))
       this.emit('searchError', error)
     }
   }

@@ -1,5 +1,6 @@
 // Search orchestration - coordinates metadata search across types, dot-notation, and realtime queries
 
+import { rememberFailure, indexFailure } from './search-guidance'
 import type { SearchResult } from '~types'
 import { getSession, API_VERSION } from './auth'
 import { logger } from './logger'
@@ -97,6 +98,7 @@ export async function searchSalesforceMetadata(
   const session = await getSession(sfHost)
   if (signal?.aborted) return {}
   if (!session) {
+    rememberFailure(signal, 401)
     logger.error('searchSalesforceMetadata: no session', { host: sfHost })
     return {}
   }
@@ -158,6 +160,7 @@ async function handleDotNotationSearch(
         ? searchIndex(fieldQuery, `CMDTRecord:${objectName}`, apiHost, { useFuzzy, hideManagedPackage, limit, ranking })
         : []
     } catch (error) {
+      indexFailure(signal, error)
       logger.error('search:cmdt-record failed', { cmdt: objectName, error })
       results['CustomMetadataType'] = []
     }
@@ -183,6 +186,7 @@ async function handleDotNotationSearch(
             })
           : []
       } catch (error) {
+        indexFailure(signal, error)
         logger.error('search:custom-setting-record failed', { setting: objectName, error })
         results['CustomSetting'] = []
       }
@@ -207,6 +211,7 @@ async function handleDotNotationSearch(
         ? searchIndex(fieldQuery, `Field:${objectName}`, apiHost, { useFuzzy, hideManagedPackage, limit, ranking })
         : []
     } catch (error) {
+      indexFailure(signal, error)
       logger.error('search:field failed', { object: objectName, error })
       results['CustomField'] = []
     }
@@ -227,6 +232,7 @@ async function handleProfileDotSearch(
   try {
     await ensureMetadataIndex('Profile', apiHost)
   } catch (error) {
+    indexFailure(signal, error)
     logger.error('search:profile-index', { error })
     return null
   }
@@ -427,6 +433,7 @@ async function searchMetadataTypes(
         })
         return { type: metadataType, results: searchResults }
       } catch (error) {
+        indexFailure(signal, error)
         logger.error('search:metadata failed', { type: metadataType, error })
         return { type: metadataType, results: [] }
       }

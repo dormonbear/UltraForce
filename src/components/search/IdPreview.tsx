@@ -1,3 +1,4 @@
+import { RecordCopy } from './RecordCopy'
 import { t } from '~lib/i18n'
 import React, { useState, useEffect, useRef } from 'react'
 import { fetchRecordPreview, type RecordPreview } from '~lib/record-preview'
@@ -93,6 +94,7 @@ export default function IdPreview({ recordId, sfHost, onNavigate }: IdPreviewPro
         </div>
       )}
 
+      <RecordCopy id={recordId} />
       <div className="id-preview-action">
         {t('Press')}{' '}
         <kbd className="id-preview-kbd" onClick={onNavigate}>

@@ -1,3 +1,4 @@
+import { failureStatus } from './search-guidance'
 // Metadata fetching, pagination, and cache management
 // Extracted from salesforce-api.ts for independent testability
 
@@ -219,6 +220,7 @@ export async function fetchFieldsForObject(objectApiName: string, sfHost: string
     logger.debug('fetch:fields', { object: objectApiName, count: fields.length, ms: Date.now() - start })
     return fields
   } catch (error) {
+    if (failureStatus(error) !== undefined) throw error
     logger.error('fetch:fields failed', { object: objectApiName, error })
     return []
   }
@@ -250,6 +252,7 @@ async function fetchRecordsForCMDT(cmdtApiName: string, sfHost: string): Promise
     logger.debug('fetch:cmdt-records', { cmdt: cmdtApiName, count: enrichedRecords.length, ms: Date.now() - start })
     return enrichedRecords
   } catch (error) {
+    if (failureStatus(error) !== undefined) throw error
     logger.error('fetch:cmdt-records failed', { cmdt: cmdtApiName, error })
     return []
   }
@@ -287,6 +290,7 @@ async function fetchRecordsForCustomSetting(
     })
     return enrichedRecords
   } catch (error) {
+    if (failureStatus(error) !== undefined) throw error
     logger.error('fetch:custom-setting-records failed', { setting: settingApiName, error })
     return []
   }

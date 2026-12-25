@@ -1,0 +1,41 @@
+name: Scratch org verification / 临时组织验证
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scratch:
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: salesforce-scratch
+    env:
+      UF_SCRATCH_ALIAS: uf-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:e2e
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: npm install --global @salesforce/cli@2.162.7
+      - name: Authenticate Dev Hub / 验证 Dev Hub
+        env:
+          SF_HUB: ${{ secrets.SF_DEVHUB_AUTH_URL }}
+        run: |
+          test -n "$SF_HUB"
+          printf '%s' "$SF_HUB" | sf org login sfdx-url --sfdx-url-stdin --alias uf-hub > /dev/null
+      - name: Create scratch org / 创建临时组织
+        working-directory: tests/scratch
+        run: sf org create scratch -v uf-hub -f definition.json --duration-days 1 --alias "$UF_SCRATCH_ALIAS" --no-track-source --wait 8 > /dev/null
+      - run: node tests/scratch/verify.mjs
+      - name: Delete scratch org / 清理临时组织
+        if: always()
+        run: |
+          if sf org display -o "$UF_SCRATCH_ALIAS" > /dev/null 2>&1; then
+            sf org delete scratch -o "$UF_SCRATCH_ALIAS" --no-prompt > /dev/null
+          fi

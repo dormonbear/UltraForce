@@ -1,3 +1,4 @@
+import { rememberFailure } from './search-guidance'
 import { normalizeHost } from './domain-utils'
 
 export function validSelect(query: unknown, template = false): query is string {
@@ -37,7 +38,15 @@ export async function salesforceRead(host: string, path: string, key: string, si
   signal?.addEventListener('abort', cancel, { once: true })
   const reply = await chrome.runtime
     .sendMessage({ message: 'sfRead', sfHost: normalizeHost(host), path, key, id })
+    .catch((error) => {
+      rememberFailure(signal, 0)
+      throw Object.assign(new Error('API_READ_FAILED', { cause: error }), { status: 0 })
+    })
     .finally(() => signal?.removeEventListener('abort', cancel))
-  if (!reply || typeof reply.body !== 'string') throw new Error('API_READ_DENIED')
+  if (reply === null || reply?.status === 401) rememberFailure(signal, 401)
+  else if (reply?.status === 403) rememberFailure(signal, 403)
+  else if (reply === false || reply?.status >= 500) rememberFailure(signal, 0)
+  if (!reply || typeof reply.body !== 'string')
+    throw Object.assign(new Error('API_READ_DENIED'), { status: reply === null ? 401 : 0 })
   return new Response(reply.body, { status: reply.status })
 }

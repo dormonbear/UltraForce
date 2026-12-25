@@ -28,7 +28,7 @@ export function useResultTools(
       else if (event.key === 'Tab' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const backwards = event.shiftKey || event.key === 'ArrowUp'
         buttons[backwards ? (index <= 0 ? buttons.length - 1 : index - 1) : (index + 1) % buttons.length]?.focus()
-      } else if (event.key === 'Enter') buttons[0]?.click()
+      } else if (event.key === 'Enter') buttons[Math.max(index, 0)]?.click()
       return true
     }
     if (selected && event.key === ' ' && arrowSelection) {

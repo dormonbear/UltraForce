@@ -30,6 +30,9 @@ export interface SettingsState {
   allowCustomSoql: boolean
   allowQueryHistory: boolean
   retentionDays: number
+  welcomeDone?: boolean
+  orgAlias?: string
+  orgColor?: string
   theme: Theme
   selectedTypes: string[]
   shortcutKey: string
@@ -214,6 +217,9 @@ export const useSettingsStore = create<SettingsStore>()(
           allowCustomSoql: state.allowCustomSoql,
           allowQueryHistory: state.allowQueryHistory,
           retentionDays: state.retentionDays,
+          welcomeDone: state.welcomeDone,
+          orgAlias: state.orgAlias,
+          orgColor: state.orgColor,
           theme: state.theme,
           selectedTypes: state.selectedTypes,
           shortcutKey: state.shortcutKey,

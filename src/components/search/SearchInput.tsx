@@ -1,3 +1,5 @@
+import { useSettingsStore } from '~stores/settings-store'
+import { aliasText, palette } from '~lib/portable-settings'
 import { splitCommandChip } from '~lib/command-chip'
 import { t } from '~lib/i18n'
 import type { SearchCommand } from '~types'
@@ -100,6 +102,8 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     },
     ref
   ) => {
+    const alias = useSettingsStore((s) => aliasText(s.orgAlias))
+    const color = useSettingsStore((s) => s.orgColor)
     const displayName = sfHost ? sfHost.split('.')[0] : null
     const orgType = detectOrgType(sfHost)
     const inputId = useId()
@@ -244,7 +248,26 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
           autoFocus
         />
         {displayName && (
-          <div className={`org-badge org-badge-${orgType}`} title={sfHost || ''}>
+          <div
+            className={`org-badge org-badge-${orgType}`}
+            title={sfHost || ''}
+            style={color && palette.includes(color) ? { borderLeft: '5px solid ' + color } : undefined}
+          >
+            {alias && (
+              <bdi
+                style={{
+                  maxWidth: 100,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  display: 'inline-block',
+                  verticalAlign: 'bottom',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'none'
+                }}
+              >
+                {alias} ·{' '}
+              </bdi>
+            )}
             {getOrgTypeLabel(orgType)}
           </div>
         )}
