@@ -1,3 +1,8 @@
+---
+title: Salesforce metadata search for Chrome
+description: Find Salesforce objects, fields, flows and Apex classes using API names, initials and keyboard commands.
+---
+
 # Metadata Search
 
 Search across all Salesforce metadata types from a single interface.
@@ -98,3 +103,6 @@ Clear cache manually in Settings if needed.
 - CustomSetting
 - Queue
 - Group
+
+
+[Try an interactive search with sample data / 使用示例数据体验搜索](/)

@@ -1,0 +1,19 @@
+name: Product feedback / 产品反馈
+description: Share a workflow or usability issue / 分享工作流程或体验问题
+title: "Feedback / 反馈 — "
+body:
+  - type: markdown
+    attributes:
+      value: "Use examples only. Omit credentials, org URLs, customer data and real record IDs. / 请仅使用示例，勿提供凭据、组织网址、客户数据及真实记录 ID。"
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What were you trying to do? / 你希望完成什么操作？
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What worked or got in your way? / 哪些地方好用或阻碍了你？
+    validations:
+      required: true

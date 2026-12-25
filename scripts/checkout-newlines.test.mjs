@@ -18,7 +18,7 @@ function checkout(run) {
     '.oxfmtrc.json': projectFile('.oxfmtrc.json'),
     'src/probe.ts': Buffer.from("export const value = 'synthetic / 合成'\n"),
     'patches/manifest.patch': projectFile('patches/@plasmohq__parcel-transformer-manifest@0.21.1.patch'),
-    'patches/cache.patch': projectFile('patches/http-cache-semantics@4.2.0.patch'),
+    'patches/cache.patch': projectFile('patches/http-cache-semantics@4.3.0.patch'),
     'assets/icon.png': projectFile('assets/icon.png')
   }
   const attributes = new URL('../.gitattributes', import.meta.url)

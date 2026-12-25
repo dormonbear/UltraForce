@@ -150,12 +150,14 @@
       "plasmo@0.90.5>fflate": "0.8.3",
       "sucrase@3.35.0>glob": "10.5.0",
       "glob@10.5.0>minimatch": "9.0.7",
-      "minimatch@9.0.7>brace-expansion": "5.0.12"
+      "minimatch@9.0.7>brace-expansion": "5.0.12",
+      "http-cache-semantics": "4.3.0",
+      "domutils": "4.1.0"
     },
     "patchedDependencies": {
       "@parcel/reporter-dev-server@2.16.4": "patches/parcel-reporter-dev-server-compat.patch",
       "@plasmohq/parcel-transformer-manifest@0.21.1": "patches/@plasmohq__parcel-transformer-manifest@0.21.1.patch",
-      "http-cache-semantics@4.2.0": "patches/http-cache-semantics@4.2.0.patch"
+      "http-cache-semantics@4.3.0": "patches/http-cache-semantics@4.3.0.patch"
     }
   },
   "devDependencies": {
