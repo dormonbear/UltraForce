@@ -1,3 +1,8 @@
+---
+title: Salesforce Setup navigation with keyboard shortcuts
+description: Jump to Users, Permission Sets and Debug Logs with the :g command in UltraForce for Salesforce.
+---
+
 # Setup Navigation
 
 Jump directly to Setup pages using the `:g` command.
@@ -82,3 +87,6 @@ Setup navigation supports fuzzy matching:
 - Queries are case-insensitive
 - Partial matches work (e.g., `use` matches `users`)
 - Most common Setup pages are indexed
+
+
+[Try an interactive search with sample data / 使用示例数据体验搜索](/)

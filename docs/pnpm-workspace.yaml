@@ -5,3 +5,11 @@ ignoredBuiltDependencies:
   - esbuild
   - sharp
   - workerd
+overrides:
+  'vite@5': 6.4.6
+  'vue@3': 3.5.42
+  'preact@10.28.0': 10.28.2
+  'nanoid@3': 3.3.18
+  'rollup@4.54.0': 4.59.0
+  'postcss@8': 8.5.23
+  'source-map-js@1.2.1': 1.2.2
