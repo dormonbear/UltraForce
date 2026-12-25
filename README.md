@@ -23,6 +23,8 @@ Documentation: [ultraforce.dormon.net](https://ultraforce.dormon.net)
 
 [在 Chrome 网上应用店安装](https://chromewebstore.google.com/detail/ultraforce-for-salesforce/maemkmihjmlfilhpfeeindecjnagelkh)
 
+[Roadmap and voting / 路线图与投票](ROADMAP.md)
+
 ## Demo
 
 **演示**

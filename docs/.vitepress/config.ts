@@ -3,7 +3,8 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   title: 'UltraForce',
   description: 'Modern Salesforce metadata search and management tool',
-  lang: 'zh-CN',
+  lang: 'en',
+  sitemap: { hostname: 'https://ultraforce.dormon.net' },
 
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: '/logo.png' }]
@@ -13,7 +14,7 @@ export default defineConfig({
     logo: '/logo.png',
 
     nav: [
-      { text: 'Guide', link: '/' },
+      { text: 'Guide / 指南', link: '/introduction' },
       { text: 'Features', link: '/features/' },
       { text: 'Commands', link: '/commands/' },
       { text: 'Release notes / 版本说明', link: '/guide/release-notes' }
@@ -24,7 +25,7 @@ export default defineConfig({
         {
           text: 'Getting Started',
           items: [
-            { text: 'Introduction', link: '/' },
+            { text: 'Introduction / 简介', link: '/introduction' },
             { text: 'Installation', link: '/guide/installation' },
             { text: 'Quick Start', link: '/guide/quick-start' },
             { text: 'Release Notes', link: '/guide/release-notes' }
