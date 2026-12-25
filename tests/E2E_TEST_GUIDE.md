@@ -374,3 +374,13 @@ Setup shortcuts always use Lightning URLs regardless of navigation mode setting:
 4. **Closed Shadow DOM**: The extension uses closed shadow DOM, so internal elements cannot be directly queried. Tests interact via keyboard events.
 
 5. **Navigation Mode**: Default is Lightning. Classic mode can be set in Settings panel. Tests should verify correct URL patterns for each mode.
+
+## Scratch org verification / 临时组织验证
+
+Run the manual Scratch org verification workflow from main or develop. Configure the salesforce-scratch environment with the SF_DEVHUB_AUTH_URL secret for a dedicated Dev Hub user. Require approval for the environment and restrict deployment branches to main and develop. Never add an authorization URL to a file in Git or paste one in an issue.
+
+在 main 或 develop 上手动运行临时组织验证工作流。在 salesforce-scratch 环境中为专用 Dev Hub 用户配置 SF_DEVHUB_AUTH_URL 密钥，启用环境审批并仅允许 main 和 develop 部署。请勿将授权网址写入 Git 或粘贴到议题。
+
+The job creates a one-day scratch org and searches for Account through the installed extension on a fixture page with real Salesforce API calls. It attempts deletion even if the search fails. Check the Dev Hub for orphaned orgs if provisioning or cleanup fails. A synthetic test does not verify Dev Hub authorization.
+
+任务创建有效期一天的临时组织，在固定页面通过已安装的扩展调用真实 Salesforce 接口搜索 Account。搜索失败后仍会尝试删除组织。创建或清理失败时请在 Dev Hub 检查残留组织。模拟测试无法验证 Dev Hub 授权。
